@@ -2,11 +2,11 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>あがりカードゲーム</title>
 <link rel="stylesheet" href="style.css">
 </head>
-<body>
+<body data-screen="screen-setup">
 <header class="app-header">
   <h1>あがりカードゲーム</h1>
   <p class="tagline">パターンを3つ完成させて上がろう。数ラウンドの合計点で勝敗が決まります。</p>
@@ -17,91 +17,115 @@
   <h2>対戦設定</h2>
   <form id="setup-form" class="setup-form">
     <div class="field">
-      <label for="opt-deck">デッキ</label>
-      <select id="opt-deck" name="deck"></select>
+      <span class="field-label">デッキ</span>
+      <div id="opt-deck" class="deck-scroll" role="radiogroup" aria-label="デッキ"></div>
       <p class="hint">ランダムは対戦ごとに自動で決まります（同じデッキが3連続したら次は外れます）。</p>
     </div>
     <div class="field">
       <span class="field-label">モード</span>
-      <label class="radio"><input type="radio" name="mode" value="simple" checked> シンプル版（軽いカード効果だけ・スペシャルはランダム配布・得点は一覧表示）</label>
-      <label class="radio"><input type="radio" name="mode" value="advanced"> 上級版（カード効果は全種・スペシャルは自選・得点はパターンごと表示）</label>
+      <div class="mode-tiles">
+        <label class="mode-tile checked"><input type="radio" name="mode" value="simple" checked><span class="tile-name">シンプル版</span><span class="tile-feature">軽いカード効果だけ・スペシャルはランダム配布</span></label>
+        <label class="mode-tile"><input type="radio" name="mode" value="advanced"><span class="tile-name">上級版</span><span class="tile-feature">カード効果は全種・スペシャルは自選</span></label>
+      </div>
+      <p class="hint">得点表示：シンプル版はデッキの得点表を一覧表示、上級版はパターンごとに表示します。</p>
     </div>
     <div class="field">
       <span class="field-label">CPUの強さ</span>
-      <label class="radio"><input type="radio" name="cpu" value="weak"> 弱い</label>
-      <label class="radio"><input type="radio" name="cpu" value="normal" checked> 普通</label>
-      <label class="radio"><input type="radio" name="cpu" value="strong"> 強い</label>
+      <div class="segmented" role="radiogroup" aria-label="CPUの強さ">
+        <label><input type="radio" name="cpu" value="weak">弱い</label>
+        <label class="checked"><input type="radio" name="cpu" value="normal" checked>普通</label>
+        <label><input type="radio" name="cpu" value="strong">強い</label>
+      </div>
     </div>
     <div class="field">
       <span class="field-label">試合長</span>
-      <label class="radio"><input type="radio" name="length" value="quick"> クイック（シンプル版・通常デッキのみ）</label>
-      <label class="radio"><input type="radio" name="length" value="short"> 短め</label>
-      <label class="radio"><input type="radio" name="length" value="standard" checked> 標準</label>
+      <div class="segmented" role="radiogroup" aria-label="試合長">
+        <label><input type="radio" name="length" value="quick">クイック</label>
+        <label><input type="radio" name="length" value="short">短め</label>
+        <label class="checked"><input type="radio" name="length" value="standard" checked>標準</label>
+      </div>
       <p class="hint" id="length-note"></p>
     </div>
     <div class="field">
-      <label class="check"><input type="checkbox" id="opt-choice-draw" checked> 選択ドローを使う（ドロー時に「山札」か「捨て札の一番上＋山札」かを選べます）</label>
+      <label class="switch-row"><input type="checkbox" id="opt-choice-draw" checked><span class="switch" aria-hidden="true"></span><span class="switch-text">選択ドローを使う</span></label>
+      <p class="hint">ドロー時に「山札」か「捨て札の一番上＋山札」かを選べます。</p>
     </div>
     <p id="setup-error" class="error" hidden></p>
-    <button type="submit" class="primary big">対戦をはじめる</button>
+    <button type="submit" class="primary big cta">対戦をはじめる</button>
   </form>
 </section>
 
 <!-- ===== 上級版：スペシャル自選 ===== -->
 <section id="screen-specials" class="screen" hidden>
-  <h2>スペシャルを選んでください（5枚）</h2>
-  <p>上級版では、対戦中に各1回だけ使えるスペシャルを自分で選べます。<span id="special-count"></span></p>
+  <div class="specials-head">
+    <h2>スペシャルを選んでください（5枚）</h2>
+    <p>対戦中に各1回だけ使えるスペシャルを自分で選べます。<span id="special-count"></span></p>
+    <div class="shelf-preview-wrap"><span class="shelf-preview-label">自分の棚：</span><div id="special-shelf-preview" class="shelf-preview"></div></div>
+  </div>
   <div id="special-pool" class="special-pool"></div>
-  <div class="row">
-    <button id="special-random" type="button">ランダムで選ぶ</button>
+  <p id="special-error" class="error" hidden></p>
+  <div class="special-actions">
     <button id="special-confirm" type="button" class="primary">この5枚で開始</button>
+    <button id="special-random" type="button">ランダムで選ぶ</button>
     <button id="special-back" type="button">設定に戻る</button>
   </div>
-  <p id="special-error" class="error" hidden></p>
 </section>
 
 <!-- ===== 対戦画面 ===== -->
 <section id="screen-game" class="screen game-screen" hidden>
   <div class="game-layout">
     <div class="game-main">
-      <div class="match-bar" id="match-bar"></div>
+      <div class="status-bar">
+        <div class="match-bar" id="match-bar"></div>
+        <button id="log-open" class="log-open" type="button">履歴</button>
+      </div>
 
       <div class="zone opponent-zone">
-        <div class="zone-head"><span class="zone-title">CPU</span><span id="opp-status" class="zone-status"></span></div>
-        <div id="opp-hand" class="card-row backs"></div>
-        <div class="sub-row"><span>完成パターン：</span><span id="opp-completed"></span></div>
-        <div class="sub-row"><span>スペシャル：</span><span id="opp-specials"></span></div>
+        <div class="zone-head"><span class="zone-title">CPU</span><span id="opp-status" class="zone-status"></span><span id="opp-specials" class="zone-status"></span></div>
+        <div class="opp-row">
+          <div id="opp-hand" class="opp-backs"></div>
+          <div class="opp-completed-wrap"><span id="opp-completed"></span></div>
+        </div>
       </div>
 
       <div class="zone center-zone">
-        <div class="pile">
-          <div class="pile-label">山札</div>
-          <div class="pile-count" id="deck-count"></div>
-        </div>
-        <div class="pile">
-          <div class="pile-label">捨て札の一番上</div>
-          <div id="discard-top"></div>
-        </div>
         <div class="turn-banner" id="turn-banner"></div>
+        <div class="piles-row">
+          <div class="pile deck-pile">
+            <div class="pile-label">山札</div>
+            <div class="pile-count" id="deck-count"></div>
+          </div>
+          <div class="pile discard-pile">
+            <div class="pile-label">捨て札の一番上</div>
+            <div id="discard-top"></div>
+          </div>
+        </div>
       </div>
+
+      <button id="progress-summary" class="progress-summary" type="button"></button>
 
       <div class="zone player-zone">
         <div class="zone-head"><span class="zone-title">あなた</span><span id="my-status" class="zone-status"></span></div>
-        <div class="sub-row"><span>完成パターン：</span><span id="my-completed"></span></div>
-        <div class="sub-row specials-row"><span>スペシャル専用枠：</span><span id="my-specials"></span></div>
-        <div id="my-hand" class="card-row"></div>
-        <div id="action-bar" class="action-bar"></div>
+        <div class="shelf-row"><span class="shelf-label">スペシャル</span><div id="my-specials" class="special-shelf"></div></div>
+        <div class="sub-row completed-row"><span>完成：</span><span id="my-completed"></span></div>
+        <div class="hand-head"><span class="hand-label">手札</span><button id="hand-sort" type="button" class="sort-btn"></button></div>
+        <div id="my-hand" class="card-row hand-row"></div>
+      </div>
+
+      <div id="action-dock" class="action-dock">
         <div id="declare-bar" class="declare-bar"></div>
+        <div id="action-bar" class="action-bar"></div>
       </div>
     </div>
 
-    <aside class="game-side">
-      <div class="panel">
-        <h3>パターンの進み具合</h3>
+    <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+    <aside class="game-side" id="game-side">
+      <div class="panel progress-sheet">
+        <div class="sheet-head"><h3>パターンの進み具合</h3><button id="progress-close" class="sheet-close" type="button">閉じる</button></div>
         <div id="progress-panel"></div>
       </div>
       <div class="panel log-panel">
-        <h3>対戦ログ</h3>
+        <div class="sheet-head"><h3>対戦ログ</h3><button id="log-close" class="sheet-close" type="button">閉じる</button></div>
         <div id="game-log" class="game-log"></div>
       </div>
     </aside>

@@ -1,29 +1,29 @@
-/* あがりカードゲーム 画面スタイル */
+/* あがりカードゲーム 画面スタイル
+   リデザイン（ui-redesign-spec.md）：iPhone縦画面ファースト。
+   ゾーン順＝ステータスバー／相手／中央／進捗サマリ帯／スペシャル棚／手札／アクションドック。
+   色の役割：橙＝今押せる主要アクション、緑＝上がり・完成、金＝数字。 */
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body {
   margin: 0;
   font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
   background: #20303c;
   color: #f2f0e9;
+  font-size: 14px;
 }
+/* ヘッダーは設定画面でのみ表示（仕様4-1） */
 .app-header { padding: 14px 20px 4px; }
 .app-header h1 { margin: 0; font-size: 22px; }
 .tagline { margin: 4px 0 0; color: #b9c6cf; font-size: 13px; }
+body:not([data-screen="screen-setup"]) .app-header { display: none; }
 .screen { padding: 12px 20px 28px; }
-.screen h2 { font-size: 18px; }
+.screen h2 { font-size: 18px }
 
-/* ===== 設定画面 ===== */
-.setup-form { max-width: 640px; background: #2b414f; border-radius: 10px; padding: 16px 18px; }
-.field { margin-bottom: 16px; }
-.field label, .field .field-label { display: block; margin: 4px 0; font-size: 14px; }
-.field > label:first-child, .field-label { font-weight: bold; margin-bottom: 6px; }
-.field select { font-size: 15px; padding: 5px 8px; border-radius: 6px; }
-.radio, .check { font-weight: normal !important; cursor: pointer; }
-.hint { color: #b9c6cf; font-size: 12px; margin: 4px 0 0; }
-.error { color: #ffb3a3; font-size: 14px; }
+/* ===== 共通ボタン ===== */
 button {
   font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px;
   border: 1px solid #6d8595; background: #385263; color: #f2f0e9; cursor: pointer;
+  min-height: 40px;
 }
 button:hover:not(:disabled) { background: #446478; }
 button:disabled { opacity: 0.45; cursor: default; }
@@ -31,89 +31,292 @@ button.primary { background: #b96a1e; border-color: #d98d3a; }
 button.primary:hover:not(:disabled) { background: #cf7d2a; }
 button.big { font-size: 16px; padding: 10px 22px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.hint { color: #b9c6cf; font-size: 13px; margin: 4px 0 0; }
+.error { color: #ffb3a3; font-size: 14px; }
+
+/* ===== 設定画面 ===== */
+.setup-form { max-width: 680px; background: #2b414f; border-radius: 10px; padding: 16px 18px; }
+.field { margin-bottom: 18px; }
+.field .field-label { display: block; font-weight: bold; font-size: 14px; margin-bottom: 8px; }
+/* デッキ：横スクロールのカード列 */
+.deck-scroll {
+  display: flex; gap: 8px; overflow-x: auto; padding: 2px 2px 8px;
+  -webkit-overflow-scrolling: touch;
+}
+.deck-card {
+  flex: 0 0 auto; width: 132px; min-height: 76px; text-align: left;
+  background: #243845; border: 2px solid #4d687a; border-radius: 10px;
+  padding: 10px 12px; display: flex; flex-direction: column; gap: 3px;
+}
+.deck-card:hover:not(:disabled) { background: #2b4356; }
+.deck-card .dc-name { font-weight: bold; font-size: 14px; }
+.deck-card .dc-meta { color: #b9c6cf; font-size: 11px; line-height: 1.45; }
+.deck-card.selected { border-color: #d98d3a; background: #3a5064; box-shadow: 0 0 0 1px #d98d3a; }
+/* モード：選択タイル */
+.mode-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mode-tile {
+  position: relative; display: flex; flex-direction: column; gap: 4px;
+  background: #243845; border: 2px solid #4d687a; border-radius: 10px;
+  padding: 12px; cursor: pointer; min-height: 76px;
+}
+.mode-tile input { position: absolute; opacity: 0; pointer-events: none; }
+.mode-tile .tile-name { font-weight: bold; font-size: 15px; }
+.mode-tile .tile-feature { color: #b9c6cf; font-size: 12px; line-height: 1.45; }
+.mode-tile.checked, .mode-tile:has(input:checked) { border-color: #d98d3a; background: #3a5064; box-shadow: 0 0 0 1px #d98d3a; }
+/* セグメントコントロール */
+.segmented {
+  display: flex; background: #243845; border: 1px solid #4d687a; border-radius: 10px; overflow: hidden;
+}
+.segmented label {
+  flex: 1; text-align: center; padding: 11px 6px; cursor: pointer;
+  font-size: 14px; min-height: 44px; display: flex; align-items: center; justify-content: center;
+  border-left: 1px solid #4d687a;
+}
+.segmented label:first-child { border-left: none; }
+.segmented label input { position: absolute; opacity: 0; pointer-events: none; }
+.segmented label.checked, .segmented label:has(input:checked) { background: #446478; font-weight: bold; }
+.segmented label:has(input:disabled) { opacity: 0.4; cursor: default; }
+/* トグルスイッチ */
+.switch-row { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
+.switch-row input { position: absolute; opacity: 0; pointer-events: none; }
+.switch {
+  flex: 0 0 auto; width: 50px; height: 30px; border-radius: 999px; background: #54687a;
+  position: relative; transition: background 0.15s;
+}
+.switch::after {
+  content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
+  border-radius: 50%; background: #f2f0e9; transition: left 0.15s;
+}
+.switch-row input:checked + .switch { background: #b96a1e; }
+.switch-row input:checked + .switch::after { left: 23px; }
+.switch-row .switch-text { font-size: 14px; }
+/* CTA：下部固定 */
+.setup-form .cta {
+  position: sticky; bottom: 12px; width: 100%; height: 52px; font-size: 17px; margin-top: 6px;
+  box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+}
 
 /* ===== スペシャル自選 ===== */
-.special-pool { display: flex; flex-wrap: wrap; gap: 8px; max-width: 900px; }
+#screen-specials { max-width: 960px; }
+.specials-head {
+  position: sticky; top: 0; z-index: 5; background: #20303c; padding: 10px 0 8px;
+}
+.specials-head h2 { margin: 0 0 4px; }
+.specials-head p { margin: 0 0 8px; font-size: 13px; color: #cfd9df; }
+.shelf-preview-wrap { display: flex; align-items: center; gap: 8px; }
+.shelf-preview-label { font-size: 13px; color: #b9c6cf; flex: 0 0 auto; }
+.shelf-preview { display: flex; gap: 6px; flex-wrap: wrap; min-height: 30px; }
+.shelf-slot {
+  min-width: 86px; text-align: center; font-size: 12px; border: 1px dashed #4d687a;
+  border-radius: 8px; padding: 6px 8px; color: #7d94a5;
+}
+.shelf-slot.filled { border: 1px solid #7d5ba6; background: #4a3566; color: #f2e9ff; }
+.special-pool {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px;
+}
+@media (max-width: 380px) { .special-pool { grid-template-columns: 1fr; } }
 .special-pick {
-  display: flex; align-items: center; gap: 6px; background: #2b414f;
-  border: 1px solid #4d687a; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px;
+  display: flex; flex-direction: column; gap: 3px; background: #2b414f;
+  border: 2px solid #4d687a; border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px;
 }
-.special-pick input { margin: 0; }
-.special-pick .sp-desc { color: #b9c6cf; font-size: 11px; }
+.special-pick input { position: absolute; opacity: 0; pointer-events: none; }
+.special-pick .sp-name { font-weight: bold; font-size: 14px; }
+.special-pick .sp-desc { color: #b9c6cf; font-size: 11px; line-height: 1.4; }
+.special-pick.selected { border-color: #7d5ba6; background: #3d2c55; box-shadow: 0 0 0 1px #7d5ba6; }
+.special-actions {
+  position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
+  background: #20303c; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin-top: 12px;
+}
+.special-actions #special-confirm { flex: 1 1 180px; min-height: 52px; font-size: 16px; }
+.special-actions button { min-height: 52px; }
 
-/* ===== 対戦画面レイアウト ===== */
+/* ===== 対戦画面レイアウト（広い画面：2カラム） ===== */
 .game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start; }
-@media (max-width: 980px) { .game-layout { grid-template-columns: 1fr; } }
 .game-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.status-bar { display: flex; gap: 8px; align-items: stretch; }
 .match-bar {
-  background: #2b414f; border-radius: 8px; padding: 8px 12px; font-size: 14px;
-  display: flex; gap: 16px; flex-wrap: wrap;
+  flex: 1; background: #2b414f; border-radius: 8px; padding: 8px 12px; font-size: 14px;
+  display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; min-width: 0;
 }
+.match-bar .score-main { font-size: 15px; }
+.match-bar .score-main .num { color: #ffd98a; font-size: 21px; font-weight: bold; }
+.match-bar .sub-info { color: #cfd9df; font-size: 13px; }
+.log-open { display: none; }
 .zone { background: #2b414f; border-radius: 10px; padding: 10px 12px; }
-.zone-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+.zone-head { display: flex; gap: 10px; align-items: baseline; margin-bottom: 6px; flex-wrap: wrap; }
 .zone-title { font-weight: bold; font-size: 15px; }
 .zone-status { color: #ffd98a; font-size: 13px; }
+#opp-specials { color: #b9c6cf; }
 .sub-row { font-size: 13px; color: #cfd9df; margin: 4px 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.center-zone { display: flex; gap: 22px; align-items: center; }
+
+/* 相手：裏向きは細い帯＋枚数に圧縮（仕様4-2②） */
+.opp-row { display: flex; gap: 10px; align-items: center; }
+.opp-backs { display: flex; align-items: center; height: 36px; flex: 0 0 auto; }
+.back-sliver {
+  width: 16px; height: 36px; margin-left: -7px; border-radius: 3px;
+  background: #54687a; border: 1px solid #374958;
+}
+.back-sliver:first-child { margin-left: 0; }
+.backs-count {
+  margin-left: 8px; background: #1b2831; color: #ffd98a; font-weight: bold;
+  border-radius: 999px; padding: 2px 9px; font-size: 13px;
+}
+.opp-completed-wrap { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 中央フィールド */
+.center-zone { display: flex; flex-direction: column; gap: 10px; }
+.turn-banner {
+  font-size: 15px; font-weight: bold; text-align: center; border-radius: 6px; padding: 6px 10px;
+  background: #1b2831; color: #cfd9df;
+}
+.turn-banner.my-turn { background: #2e6b46; color: #eafff2; }
+.turn-banner.cpu-turn { background: #374958; color: #cfd9df; }
+.piles-row { display: flex; gap: 30px; align-items: flex-start; justify-content: center; }
 .pile { text-align: center; }
 .pile-label { font-size: 12px; color: #b9c6cf; margin-bottom: 4px; }
-.pile-count { font-size: 20px; font-weight: bold; background: #1b2831; border-radius: 8px; padding: 10px 14px; }
-.turn-banner { font-size: 15px; font-weight: bold; color: #ffd98a; }
+.pile-count {
+  width: 66px; height: 110px; display: flex; align-items: center; justify-content: center;
+  font-size: 22px; font-weight: bold; color: #ffd98a;
+  background: #54687a; border: 2px solid #374958; border-radius: 8px;
+}
+.discard-pile .card { width: 78px; }
 
-/* ===== カード（プレースホルダ表示） ===== */
-.card-row { display: flex; flex-wrap: wrap; gap: 7px; min-height: 86px; }
+/* 進捗サマリ帯（広い画面では右カラム常設のため非表示） */
+.progress-summary { display: none; }
+
+/* プレイヤーゾーン */
+.shelf-row { display: flex; gap: 8px; align-items: center; margin: 2px 0 6px; }
+.shelf-label { font-size: 12px; color: #b9c6cf; flex: 0 0 auto; }
+.special-shelf {
+  display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; padding: 2px;
+  -webkit-overflow-scrolling: touch;
+}
+.completed-row { flex-wrap: nowrap; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hand-head { display: flex; justify-content: space-between; align-items: center; margin-top: 4px; }
+.hand-label { font-size: 13px; color: #b9c6cf; }
+.sort-btn { min-height: 40px; font-size: 12px; padding: 4px 12px; }
+
+/* ===== カード（絵が主役の枠：絵柄エリア約62%） ===== */
+.card-row { display: flex; flex-wrap: wrap; gap: 7px; }
 .card {
-  width: 74px; border-radius: 8px; overflow: hidden; background: #f5efdd;
-  color: #26313a; border: 2px solid #8a7f63; display: flex; flex-direction: column;
-  font-size: 12px; user-select: none;
+  width: 66px; aspect-ratio: 5 / 7; border-radius: 8px; overflow: hidden; background: #f5efdd;
+  color: #26313a; border: 2px solid var(--art, #8a7f63); display: flex; flex-direction: column;
+  font-size: 12px; user-select: none; position: relative; flex: 0 0 auto;
 }
 .card .card-art {
-  height: 44px; display: flex; align-items: center; justify-content: center;
-  background: var(--art, #ccc); overflow: hidden;
+  flex: 0 0 62%; display: flex; align-items: center; justify-content: center;
+  background: #e8e2cf; background: color-mix(in srgb, var(--art, #ccc) 28%, #f5efdd);
+  overflow: hidden;
 }
 .card .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card .card-art .art-initial { font-size: 20px; font-weight: bold; color: rgba(255,255,255,0.85); }
-.card .card-name { padding: 3px 4px; text-align: center; line-height: 1.25; word-break: break-all; }
-.card.back { background: #54687a; border-color: #374958; height: 86px; align-items: center; justify-content: center; color: #cfe0ec; }
+.card .card-art .art-initial { font-size: 19px; font-weight: bold; color: rgba(38,49,58,0.6); }
+.card .card-name {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 2px 3px; text-align: center; line-height: 1.2; font-size: 11px;
+  border-top: 3px solid var(--art, #8a7f63); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.card.back { background: #54687a; border-color: #374958; align-items: center; justify-content: center; color: #cfe0ec; }
 .card.clickable { cursor: pointer; }
 .card.clickable:hover { outline: 3px solid #ffd98a; }
 .card.selected { outline: 3px solid #ff9d45; }
+.card.inspected { outline: 3px solid #ffd98a; }
+.card.declare-hint { outline: 3px solid #3f9161; }
 .card.spent { opacity: 0.45; }
 .card .card-note { font-size: 10px; color: #a33; text-align: center; }
+/* 手札：1行・重なり表示。選択／確認時は持ち上がって最前面に出る */
+.hand-row { flex-wrap: nowrap; padding-top: 14px; min-height: 118px; }
+.hand-row .card.selected, .hand-row .card.inspected { transform: translateY(-12px); }
+/* 手札カードは左端に縦書きの名前帯を持ち、重なった状態でも可視ストリップ
+   （左端の帯）で名前が判読できるようにする（仕様条件4）。
+   帯は幅20px＋右の系統色帯3pxで、カード左端から23px以内に収まる。
+   文字柱は最大12px幅で帯の中央（左端から6〜18px）に来るため、
+   14枚・幅360px時のストリップ約19.5pxでも文字柱は隠れない。
+   名前の全文表示は文字数で出し分ける：7字まで12px／8〜10字は9pxで全文、
+   11字以上は9pxで先頭10字（全カード名で一意に識別できることを検証済み）。
+   全文はタップで持ち上がったカード面（横書き帯）で読める。 */
+.hand-row .card { flex-direction: row; height: 104px; }
+.hand-row .card .card-name {
+  order: -1; flex: 0 0 20px; width: 20px;
+  writing-mode: vertical-rl; text-orientation: upright;
+  display: flex; align-items: center; justify-content: flex-start;
+  border-top: none; border-right: 3px solid var(--art, #8a7f63);
+  background: color-mix(in srgb, var(--art, #ccc) 28%, #f5efdd);
+  padding: 4px 0; font-size: 12px; line-height: 1; text-align: start;
+  white-space: nowrap; -webkit-line-clamp: none;
+}
+.hand-row .card.nl-mid .card-name, .hand-row .card.nl-long .card-name { font-size: 9px; }
+.hand-row .card .card-art { flex: 1 1 auto; }
+.hand-row .card .card-note {
+  position: absolute; right: 2px; bottom: 2px; z-index: 2;
+  background: rgba(245, 239, 221, 0.88); border-radius: 3px; padding: 0 3px;
+}
+/* 持ち上がったカードは通常のカード面（絵柄＋下部の横書き名前帯）に戻し、
+   名前の全文をその場で読めるようにする（従来の判読手段の維持）。 */
+.hand-row .card.selected, .hand-row .card.inspected { flex-direction: column; }
+.hand-row .card.selected .card-art, .hand-row .card.inspected .card-art { flex: 0 0 62%; }
+.hand-row .card.selected .card-name, .hand-row .card.inspected .card-name {
+  order: 0; flex: 1; width: auto;
+  writing-mode: horizontal-tb; text-orientation: mixed;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  border-right: none; border-top: 3px solid var(--art, #8a7f63);
+  background: transparent; padding: 2px 3px;
+  font-size: 11px; line-height: 1.2; text-align: center; white-space: normal;
+}
 .mini-card {
   display: inline-block; background: #f5efdd; color: #26313a; border-radius: 5px;
   padding: 2px 7px; font-size: 12px; border: 1px solid #8a7f63;
 }
 .mini-card.none { background: transparent; color: #b9c6cf; border-style: dashed; }
 
-/* ===== スペシャル枠 ===== */
+/* ===== スペシャル棚 ===== */
 .special-chip {
-  display: inline-flex; flex-direction: column; gap: 1px; background: #4a3566; color: #f2e9ff;
+  flex: 0 0 auto; display: inline-flex; flex-direction: column; gap: 1px; background: #4a3566; color: #f2e9ff;
   border: 1px solid #7d5ba6; border-radius: 8px; padding: 5px 10px; font-size: 13px;
+  max-width: 170px; min-height: 48px; justify-content: center;
 }
-.special-chip small { color: #cdbcf0; font-size: 11px; }
-.special-chip.usable { cursor: pointer; }
+.special-chip small { color: #cdbcf0; font-size: 10px; line-height: 1.3; }
+.special-chip.usable { cursor: pointer; border-color: #ffd98a; box-shadow: 0 0 0 1px #ffd98a, 0 0 10px rgba(255,217,138,0.35); }
 .special-chip.usable:hover { outline: 3px solid #ffd98a; }
 .special-chip.used { opacity: 0.4; }
 .special-chip.plain { cursor: default; }
 
-/* ===== アクションバー ===== */
-.action-bar, .declare-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
-.declare-bar:empty { margin-top: 0; }
-.declare-btn { background: #2e6b46; border-color: #3f9161; }
+/* ===== アクションドック ===== */
+.action-dock {
+  background: #243845; border: 1px solid #3c5568; border-radius: 10px;
+  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
+}
+.action-bar, .declare-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.declare-bar:empty { display: none; }
+.action-bar button { min-height: 48px; font-size: 15px; flex: 1 1 auto; }
+.action-bar button.primary { flex: 1.4 1 auto; }
+.declare-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.declare-btn { background: #2e6b46; border-color: #3f9161; min-height: 48px; }
 .declare-btn:hover:not(:disabled) { background: #378154; }
+.declare-main {
+  flex: 1 0 auto; font-size: 17px; font-weight: bold; min-height: 54px;
+  box-shadow: 0 0 0 2px #57b87c, 0 4px 16px rgba(46,107,70,0.55);
+}
+.declare-chip { flex: 0 0 auto; font-size: 13px; }
+/* 宣言可能時も主要ボタンは48pxを維持する（仕様条件2）。ドック内の優先順位は
+   宣言主ボタン（.declare-main：54px・上がり色・発光枠）の大きさと色で担保し、
+   他ボタンは文字サイズと透明度だけで一段落とす。 */
+.action-dock.has-declare .action-bar button { min-height: 48px; font-size: 13px; opacity: 0.9; }
 .bar-label { font-size: 13px; color: #b9c6cf; }
-.notice { font-size: 13px; color: #ffd98a; }
+.notice { font-size: 13px; color: #ffd98a; flex-basis: 100%; }
 
-/* ===== サイドパネル ===== */
+/* ===== サイドパネル／進捗・ログ ===== */
 .panel { background: #2b414f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
 .panel h3 { margin: 0 0 8px; font-size: 14px; }
-.pattern-row { border-top: 1px solid #3c5568; padding: 7px 0; font-size: 13px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.sheet-head h3 { margin: 0 0 8px; }
+.sheet-close { display: none; }
+.pattern-row { border-top: 1px solid #3c5568; padding: 8px 0; font-size: 14px; }
 .pattern-row:first-of-type { border-top: none; }
 .pattern-row .p-head { display: flex; justify-content: space-between; gap: 8px; }
 .pattern-row .p-name { font-weight: bold; }
 .pattern-row .p-score { color: #ffd98a; white-space: nowrap; }
-.pattern-row .p-cards { color: #cfd9df; font-size: 12px; margin-top: 2px; }
+.pattern-row .p-cards { color: #cfd9df; font-size: 13px; margin-top: 2px; }
 .pattern-row .p-missing { color: #ffb3a3; }
 .pattern-row .p-have { color: #9fd6a8; }
 .badge { display: inline-block; font-size: 11px; border-radius: 9px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
@@ -121,6 +324,8 @@ button.big { font-size: 16px; padding: 10px 22px; }
 .badge.hard { background: #8a6d1e; }
 .badge.impossible { background: #6e2f2f; }
 .badge.completed { background: #31597e; }
+.breakdown-details { margin-top: 4px; }
+.breakdown-details summary { font-size: 12px; color: #9fc3dd; cursor: pointer; padding: 4px 0; }
 .breakdown { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; color: #cfd9df; }
 .breakdown th, .breakdown td { border: 1px solid #3c5568; padding: 2px 5px; text-align: center; }
 .breakdown th { background: #243845; font-weight: normal; }
@@ -139,11 +344,85 @@ button.big { font-size: 16px; padding: 10px 22px; }
 .modal {
   background: #2b414f; border-radius: 12px; padding: 18px 20px; max-width: 640px; width: 100%;
   max-height: 88vh; overflow-y: auto; box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+  display: flex; flex-direction: column;
 }
 .modal h3 { margin: 0 0 10px; font-size: 16px; }
-.modal-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+#modal-body { overflow-y: auto; }
+.modal-actions {
+  display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;
+  position: sticky; bottom: 0; background: #2b414f; padding-top: 10px;
+}
+.modal-actions button { min-height: 48px; }
+.modal-actions button.primary { order: 2; margin-left: auto; }
+.modal-actions button:not(.primary) { order: 1; }
 .modal .card-row { margin-top: 8px; }
 .score-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
 .score-table th, .score-table td { border: 1px solid #3c5568; padding: 5px 8px; text-align: left; }
 .score-table th { background: #243845; }
 .result-big { font-size: 20px; font-weight: bold; margin: 6px 0; }
+
+/* ===== iPhone縦画面（〜980px）：100dvh固定グリッド ===== */
+@media (max-width: 980px) {
+  body[data-screen="screen-game"] { overflow: hidden; }
+  #screen-game { height: 100vh; height: 100dvh; padding: 0; }
+  .game-layout { display: block; height: 100%; }
+  .game-main {
+    height: 100%; display: grid; gap: 6px;
+    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
+    padding: 8px 10px calc(8px + env(safe-area-inset-bottom));
+  }
+  .status-bar { min-height: 40px; }
+  .match-bar { padding: 6px 10px; gap: 10px; }
+  .log-open { display: inline-flex; align-items: center; min-height: 40px; flex: 0 0 auto; }
+  /* 相手ゾーンは96px以内 */
+  .opponent-zone { padding: 8px 10px; max-height: 96px; overflow: hidden; }
+  .opponent-zone .zone-head { margin-bottom: 4px; }
+  /* 中央は可変行いっぱいに広げ、山札・捨て札を中央寄せ */
+  .center-zone { min-height: 0; overflow: hidden; justify-content: center; }
+  .piles-row { align-items: center; }
+  /* 進捗サマリ帯 */
+  .progress-summary {
+    display: flex; gap: 6px; align-items: center; width: 100%; min-height: 40px;
+    background: #2b414f; border: 1px solid #3c5568; border-radius: 8px;
+    padding: 5px 10px; overflow: hidden; white-space: nowrap; text-align: left;
+  }
+  .progress-summary .ps-label { font-size: 12px; color: #b9c6cf; flex: 0 0 auto; }
+  .ps-chip {
+    flex: 0 0 auto; background: #385263; border-radius: 999px; padding: 4px 10px; font-size: 12px;
+  }
+  .ps-chip.completable { background: #2e6b46; font-weight: bold; }
+  .ps-chip.done { background: #31597e; }
+  .player-zone { padding: 8px 10px; }
+  /* ドックはグリッド最終行＝最下部固定 */
+  .action-dock { border-radius: 10px; }
+  /* 進捗・ログはボトムシート */
+  .sheet-backdrop {
+    position: fixed; inset: 0; background: rgba(10,16,20,0.6); z-index: 39;
+  }
+  .game-side {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+    max-height: 78dvh; overflow-y: auto; background: #243845;
+    border-radius: 16px 16px 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
+    transform: translateY(105%); transition: transform 0.2s ease;
+    box-shadow: 0 -8px 40px rgba(0,0,0,0.5);
+  }
+  .game-side.open { transform: none; }
+  .game-side .panel { background: transparent; padding: 0; margin-bottom: 0; border-radius: 0; }
+  .game-side[data-open="progress"] .log-panel { display: none; }
+  .game-side[data-open="log"] .progress-sheet { display: none; }
+  .sheet-close { display: inline-flex; align-items: center; min-height: 40px; }
+  .game-log { height: 42dvh; }
+  /* モーダルはボトムシート型 */
+  .modal-backdrop { align-items: flex-end; padding: 0; }
+  .modal {
+    width: 100%; max-width: none; max-height: 86dvh;
+    border-radius: 16px 16px 0 0; padding: 16px 16px calc(12px + env(safe-area-inset-bottom));
+  }
+}
+/* 背の低い画面（375×667等）では中央の山を少し縮めて収まりを助ける */
+@media (max-width: 980px) and (max-height: 720px) {
+  .discard-pile .card { width: 62px; }
+  .pile-count { width: 56px; height: 88px; font-size: 19px; }
+  .turn-banner { padding: 4px 8px; font-size: 14px; }
+  .special-chip { min-height: 44px; }
+}
