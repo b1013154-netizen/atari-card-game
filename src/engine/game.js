@@ -57,11 +57,27 @@
 
   function opponentOf(p) { return 1 - p; }
 
+  // ルール違反（想定された不正操作）とプログラム障害を区別するための例外（M-06）。
+  // ルール違反は ruleError で投げ、データ不整合・未知の効果種別などの障害は
+  // 通常の Error のままにする。呼び出し側は isRuleViolation で判別できる。
+  function ruleError(msg) {
+    var e = new Error(msg);
+    e.name = 'RuleError';
+    e.ruleViolation = true;
+    return e;
+  }
+
+  function isRuleViolation(e) {
+    return !!e && e.ruleViolation === true;
+  }
+
   function floor10(x) { return Math.floor(x / 10) * 10; }
 
   // ===== マッチ生成 =====
   // config: { mode:'simple'|'advanced', choiceDraw:bool（既定true）, rounds:number | length:'quick'|'short'|'standard',
-  //           deckId:'deck1', seed:number, specials:{0:[id...], 1:[id...]}（省略時は配布方式に従い自動） }
+  //           deckId:'deck1', seed:number }
+  // スペシャルは開始APIでは指定できない（常に候補プールからランダム配布。H-03）。
+  // 自選・強制配布は開始後に setSpecials（検証つき）で行う。
   function createMatch(config) {
     config = config || {};
     var deckData = root.Agari.decks[config.deckId || 'deck1'];
@@ -69,9 +85,29 @@
     var mode = config.mode || 'simple';
     var modeConfig = MODES[mode];
     if (!modeConfig) throw new Error('unknown mode: ' + mode);
-    var rounds = typeof config.rounds === 'number'
-      ? config.rounds
-      : roundsFor(mode, config.length || 'standard', deckData.id);
+    if (config.specials != null) {
+      throw ruleError('createMatch: specials cannot be specified here; use setSpecials');
+    }
+    // 入力検証（M-05）：不正なラウンド数と、モード／デッキ別に無効な試合長を拒否する
+    var rounds;
+    if (config.rounds != null) {
+      // TODO: 上限10は暫定の安全ガード（正本の試合長は最大5ラウンド）。
+      // カスタムラウンド数を正式に認めるかは仕様確認待ち。
+      if (!Number.isInteger(config.rounds) || config.rounds < 1 || config.rounds > 10) {
+        throw ruleError('createMatch: invalid rounds ' + config.rounds);
+      }
+      rounds = config.rounds;
+    } else {
+      var length = config.length || 'standard';
+      if (['quick', 'short', 'standard'].indexOf(length) < 0) {
+        throw ruleError('createMatch: unknown length ' + length);
+      }
+      // クイックはシンプル版・通常デッキ専用（spec-v3 第4-1項に上級版とデッキ6の数値はない）
+      if (length === 'quick' && (mode !== 'simple' || deckData.id === 'deck6')) {
+        throw ruleError('createMatch: quick is not available for mode=' + mode + ' deck=' + deckData.id);
+      }
+      rounds = roundsFor(mode, length, deckData.id);
+    }
 
     var state = {
       version: 1,
@@ -108,7 +144,7 @@
       log: []
     };
 
-    dealSpecials(state, config.specials || null);
+    dealSpecials(state);
     startRound(state);
     return state;
   }
@@ -128,25 +164,63 @@
     };
   }
 
-  function dealSpecials(state, provided) {
-    var pool = state.config.modeConfig.specialPool === 'simple'
+  // モードの候補プール（allowedIds の元）
+  function specialPoolFor(state) {
+    return state.config.modeConfig.specialPool === 'simple'
       ? root.Agari.specials.simplePool
       : root.Agari.specials.all;
+  }
+
+  // スペシャル配布の検証（H-03）：ちょうど5枚・重複なし・すべて候補プール内であること
+  function validateSpecialSelection(ids, pool) {
+    if (!Array.isArray(ids)) throw ruleError('specials: not an array');
+    if (ids.length !== 5) throw ruleError('specials: expected 5 cards, got ' + ids.length);
+    var allowed = {};
+    pool.forEach(function (s) { allowed[s.id] = true; });
+    var seen = {};
+    ids.forEach(function (id) {
+      if (seen[id]) throw ruleError('specials: duplicate ' + id);
+      if (!allowed[id]) throw ruleError('specials: ' + id + ' is not in the mode pool');
+      seen[id] = true;
+    });
+    return ids;
+  }
+
+  // 通常配布：候補プールからランダムに5枚。配る前に検証を通す（H-03）
+  function dealSpecials(state) {
+    var pool = specialPoolFor(state);
+    var poolIds = pool.map(function (s) { return s.id; });
     for (var p = 0; p < 2; p++) {
-      var ids = provided && provided[p];
-      if (!ids) {
-        // シンプル版＝候補からランダム配布（確定）。上級版で未指定の場合はランダムで代替
-        // （本来は自選。UI側が選んだ5枚を config.specials で渡す想定）
-        var shuffled = R.shuffle(state.rng, pool.map(function (s) { return s.id; }));
-        ids = shuffled.slice(0, 5);
-      }
+      var ids = validateSpecialSelection(R.shuffle(state.rng, poolIds).slice(0, 5), pool);
       state.players[p].specials = ids.map(function (id) { return { id: id, used: false }; });
     }
+  }
+
+  // 検証つきのスペシャル差し替え（H-03）。
+  // 通常のマッチ開始（createMatch）は外部指定を受け付けず常にランダム配布とし、
+  // 上級版UIの自選やテスト用の強制配布は、開始APIと分けたこの関数経由でのみ行う。
+  // provided: { 0:[id...], 1:[id...] }（片方だけでもよい）。
+  // 検証は両方分を先に行い、不正なら例外を投げて状態を変えない。
+  // 使用済みスペシャルがあるマッチでは呼べない（使用状態の巻き戻し防止）。
+  function setSpecials(state, provided) {
+    var usedAny = state.players.some(function (pl) {
+      return pl.specials.some(function (s) { return s.used; });
+    });
+    if (usedAny) throw ruleError('setSpecials: specials already in use in this match');
+    var pool = specialPoolFor(state);
+    var checked = {};
+    [0, 1].forEach(function (p) {
+      if (provided && provided[p]) checked[p] = validateSpecialSelection(provided[p], pool);
+    });
+    Object.keys(checked).forEach(function (p) {
+      state.players[p].specials = checked[p].map(function (id) { return { id: id, used: false }; });
+    });
   }
 
   // ===== ラウンド開始 =====
   function startRound(state) {
     var deckData = state.deckData;
+    state.cards = {}; // 前ラウンドのインスタンス情報を持ち越さない（L-01）
     // 山札構築：通常カード各2枚／共有カード（複数パターンに属するカード）各3枚（spec-v3 第2項）
     var membership = {};
     deckData.patterns.forEach(function (pat) {
@@ -197,7 +271,7 @@
   }
 
   function nextRound(state) {
-    if (state.phase !== 'roundEnd') throw new Error('nextRound: not roundEnd');
+    if (state.phase !== 'roundEnd') throw ruleError('nextRound: not roundEnd');
     state.round++;
     startRound(state);
   }
@@ -295,6 +369,26 @@
     return fn(player, query);
   }
 
+  // 選択コールバックの戻り値の共通検証（H-05）。
+  // 配列であること／枚数がちょうど count であること／重複がないこと／
+  // すべて候補（candidates）に含まれることを確認し、不正なら例外を投げる。
+  // 呼び出し側は「検証 → 状態変更」の順にし、不正な選択では状態を変えないこと。
+  function validateSelection(ids, candidates, count) {
+    if (!Array.isArray(ids)) throw ruleError('selection: not an array');
+    if (ids.length !== count) {
+      throw ruleError('selection: expected ' + count + ' card(s), got ' + ids.length);
+    }
+    var cand = {};
+    candidates.forEach(function (id) { cand[id] = true; });
+    var seen = {};
+    ids.forEach(function (id) {
+      if (seen[id]) throw ruleError('selection: duplicate ' + id);
+      if (!cand[id]) throw ruleError('selection: ' + id + ' is not a candidate');
+      seen[id] = true;
+    });
+    return ids;
+  }
+
   // ===== シールド／結界 =====
   function addShields(state, p, n, temporary) {
     var pl = state.players[p];
@@ -306,6 +400,16 @@
   function barrierActive(state, p) {
     var b = state.players[p].barrier;
     return !!b && state.turnSeq <= b.setTurnSeq + 1;
+  }
+
+  // 妨害効果の入口で通す共通の防御判定（H-08）。
+  // 結界が有効な対象への妨害は種類を問わず不発になる。「受ける妨害」には
+  // 手札破壊だけでなく、ドロー妨害・スペシャル使用禁止も含まれる（spec-v3 第3-6項）。
+  // シールド等の消費を伴う受け方は disruptionGuard 側で扱う（こちらは結界のみ）。
+  function barrierBlocksDisruption(state, target) {
+    if (!barrierActive(state, target)) return false;
+    log(state, '妨害は結界で防がれた');
+    return true;
   }
 
   // 妨害（相手の手札を捨てさせる系）への受け方を解決する。
@@ -348,10 +452,15 @@
     var victims = [];
     if (guard === 'standin') {
       // 身代わり人形：捨てるカードを受ける側が選ぶ
-      victims = ask(state, decide, target, { kind: 'victimDiscard', count: count }) || [];
+      victims = validateSelection(
+        ask(state, decide, target, { kind: 'victimDiscard', count: count }),
+        hand, count);
     } else {
+      // 抽選したインスタンスは候補から除外する（同じカードを2回選んで
+      // 2回目が失敗し、結果として1枚しか捨てない不具合の修正。H-01）
+      var pool = hand.slice();
       for (var i = 0; i < count; i++) {
-        victims.push(hand[R.nextInt(state.rng, hand.length)]);
+        victims.push(pool.splice(R.nextInt(state.rng, pool.length), 1)[0]);
       }
     }
     victims.forEach(function (id) {
@@ -368,7 +477,10 @@
       log(state, '妨害は' + (guard === 'barrier' ? '結界' : 'シールド') + 'で防がれた');
       return;
     }
-    var victims = ask(state, decide, target, { kind: 'victimDiscard', count: Math.min(n, state.players[target].hand.length) }) || [];
+    var chosenCount = Math.min(n, state.players[target].hand.length);
+    var victims = validateSelection(
+      ask(state, decide, target, { kind: 'victimDiscard', count: chosenCount }),
+      state.players[target].hand, chosenCount);
     victims.forEach(function (id) {
       if (moveHandToDiscard(state, target, id)) recordInsurance(state, target, id);
     });
@@ -379,10 +491,7 @@
   // 結界では防げる（spec-v3 第3-6項で「受ける妨害」に含めると明記）ため、結界のみチェックする。
   function drawReductionOpponent(state, actor, n) {
     var target = opponentOf(actor);
-    if (barrierActive(state, target)) {
-      log(state, 'ドロー妨害は結界で防がれた');
-      return;
-    }
+    if (barrierBlocksDisruption(state, target)) return;
     state.pendingDrawDelta[target] -= n;
     log(state, '相手の次のドローを' + n + '枚減らした');
   }
@@ -416,8 +525,11 @@
         drawCards(state, actor, effect.draw);
         var cnt = Math.min(effect.discard, pl.hand.length);
         if (cnt > 0) {
-          var ids = ask(state, decide, actor, { kind: 'discardFromHand', count: cnt }) || [];
-          ids.slice(0, cnt).forEach(function (id) { moveHandToDiscard(state, actor, id); });
+          // 検証を通してから捨てる（不正な選択では1枚も捨てない。H-05）
+          var ids = validateSelection(
+            ask(state, decide, actor, { kind: 'discardFromHand', count: cnt }),
+            pl.hand, cnt);
+          ids.forEach(function (id) { moveHandToDiscard(state, actor, id); });
         }
         break;
       }
@@ -603,9 +715,11 @@
         break;
       case 'exchangeSelf': {
         var cnt2 = Math.min(effect.discard, pl.hand.length);
-        var ids2 = cnt2 > 0 ? (ask(state, decide, actor, { kind: 'discardFromHand', count: cnt2 }) || []) : [];
+        var ids2 = cnt2 > 0 ? validateSelection(
+          ask(state, decide, actor, { kind: 'discardFromHand', count: cnt2 }),
+          pl.hand, cnt2) : [];
         var discarded = 0;
-        ids2.slice(0, cnt2).forEach(function (id) { if (moveHandToDiscard(state, actor, id)) discarded++; });
+        ids2.forEach(function (id) { if (moveHandToDiscard(state, actor, id)) discarded++; });
         drawCards(state, actor, Math.min(effect.draw, discarded));
         break;
       }
@@ -656,6 +770,8 @@
         pl.barrier = { setTurnSeq: state.turnSeq };
         break;
       case 'blockSpecialOpponent':
+        // 渋滞も妨害：結界が有効なら使用禁止は適用されない（H-08）
+        if (barrierBlocksDisruption(state, opp)) break;
         state.players[opp].blockSpecialNextTurn = true;
         break;
       case 'returnOpponentToDeck': {
@@ -675,7 +791,7 @@
         break;
       }
       case 'removeShieldOpponent': {
-        if (barrierActive(state, opp)) { log(state, '妨害は結界で防がれた'); break; }
+        if (barrierBlocksDisruption(state, opp)) break;
         var osh = state.players[opp].shields;
         for (var s = 0; s < Math.min(effect.n, osh.length); s++) {
           var sidx = osh.findIndex(function (x) { return x.temporary; });
@@ -745,9 +861,11 @@
         break;
       case 'transform': {
         if (pl.hand.length === 0) break;
-        var drop = ask(state, decide, actor, { kind: 'discardFromHand', count: 1 }) || [];
-        var dropped = drop[0];
-        if (!dropped || !moveHandToDiscard(state, actor, dropped)) break;
+        // 捨てるカード（効果のコスト）を検証してから消費する（H-05）
+        var dropped = validateSelection(
+          ask(state, decide, actor, { kind: 'discardFromHand', count: 1 }),
+          pl.hand, 1)[0];
+        if (!moveHandToDiscard(state, actor, dropped)) break;
         var droppedName = state.cards[dropped];
         var allowedT = {};
         state.deckData.patterns.forEach(function (pat) {
@@ -920,17 +1038,17 @@
   // ===== アクション適用 =====
   function applyAction(state, action, decide) {
     if (state.phase === 'matchEnd' || state.phase === 'roundEnd') {
-      throw new Error('round/match already ended');
+      throw ruleError('round/match already ended');
     }
     var p = state.current;
     var pl = state.players[p];
     switch (action.type) {
       case 'draw': {
-        if (state.phase !== 'draw') throw new Error('draw: not in draw phase');
+        if (state.phase !== 'draw') throw ruleError('draw: not in draw phase');
         beginTurn(state, p);
         var wantMixed = state.config.choiceDraw && action.choice === 'mixed';
         if (action.choice === 'mixed' && !state.config.choiceDraw) {
-          throw new Error('draw: choice draw is OFF');
+          throw ruleError('draw: choice draw is OFF');
         }
         var count = 2 + pl.nextDrawBonus + state.pendingDrawDelta[p];
         pl.nextDrawBonus = 0;
@@ -947,14 +1065,14 @@
         return state;
       }
       case 'declare': {
-        if (state.phase !== 'action') throw new Error('declare: not in action phase');
+        if (state.phase !== 'action') throw ruleError('declare: not in action phase');
         var ts = state.turnState;
-        if (ts.noDeclare) throw new Error('declare: blocked this turn');
-        if (ts.declarationsUsed >= 1 + ts.extraDeclarations) throw new Error('declare: already used this turn');
+        if (ts.noDeclare) throw ruleError('declare: blocked this turn');
+        if (ts.declarationsUsed >= 1 + ts.extraDeclarations) throw ruleError('declare: already used this turn');
         var pattern = findPattern(state, action.patternId);
-        if (!pattern) throw new Error('declare: unknown pattern ' + action.patternId);
+        if (!pattern) throw ruleError('declare: unknown pattern ' + action.patternId);
         var match = matchDeclaration(state, p, pattern, action.cardIds);
-        if (!match.ok) throw new Error('declare: cards do not complete the pattern');
+        if (!match.ok) throw ruleError('declare: cards do not complete the pattern');
         if (match.useJoker) ts.jokerArmed = false;
         if (match.useWild) ts.wildArmed = false;
         action.cardIds.forEach(function (id) { moveHandToDiscard(state, p, id); });
@@ -993,18 +1111,18 @@
         return state;
       }
       case 'cardEffect': {
-        if (state.phase !== 'action') throw new Error('cardEffect: not in action phase');
+        if (state.phase !== 'action') throw ruleError('cardEffect: not in action phase');
         checkEffectFrame(state, 'card');
         var instId = action.cardId;
-        if (pl.hand.indexOf(instId) < 0) throw new Error('cardEffect: card not in hand');
+        if (pl.hand.indexOf(instId) < 0) throw ruleError('cardEffect: card not in hand');
         var cardName = state.cards[instId];
         var def = state.deckData.cardEffects[cardName];
-        if (!def) throw new Error('cardEffect: no effect defined for ' + cardName);
+        if (!def) throw ruleError('cardEffect: no effect defined for ' + cardName);
         var effect = null;
         if (state.config.mode === 'simple') {
           if (def.simple === 'same') effect = def.effect;
           else if (def.simple) effect = def.simple;
-          else throw new Error('cardEffect: not available in simple mode');
+          else throw ruleError('cardEffect: not available in simple mode');
         } else {
           effect = def.effect;
         }
@@ -1016,15 +1134,15 @@
         return state;
       }
       case 'special': {
-        if (state.phase !== 'action') throw new Error('special: not in action phase');
-        if (state.turnState.specialBlocked) throw new Error('special: blocked this turn');
+        if (state.phase !== 'action') throw ruleError('special: not in action phase');
+        if (state.turnState.specialBlocked) throw ruleError('special: blocked this turn');
         checkEffectFrame(state, 'special');
         var entry = pl.specials.filter(function (s) { return s.id === action.specialId; })[0];
-        if (!entry) throw new Error('special: not in dedicated frame');
-        if (entry.used) throw new Error('special: already used this match');
+        if (!entry) throw ruleError('special: not in dedicated frame');
+        if (entry.used) throw ruleError('special: already used this match');
         var sdef = root.Agari.specials.byId[action.specialId];
-        if (!sdef) throw new Error('special: unknown ' + action.specialId);
-        if (!specialUsable(state, p, sdef)) throw new Error('special: condition not met');
+        if (!sdef) throw ruleError('special: unknown ' + action.specialId);
+        if (!specialUsable(state, p, sdef)) throw ruleError('special: condition not met');
         entry.used = true;
         state.turnState.specialsUsed++;
         state.lastSpecialUsedBy[p] = sdef.id;
@@ -1034,18 +1152,18 @@
         return state;
       }
       case 'endTurn': {
-        if (state.phase !== 'action') throw new Error('endTurn: not in action phase');
+        if (state.phase !== 'action') throw ruleError('endTurn: not in action phase');
         var discards = action.discards || [];
         var required = Math.max(0, pl.hand.length - HAND_LIMIT) + state.turnState.cleanupExtra;
         if (discards.length < required) {
-          throw new Error('endTurn: must discard at least ' + required + ' card(s)');
+          throw ruleError('endTurn: must discard at least ' + required + ' card(s)');
         }
         if (pl.hand.length - discards.length > HAND_LIMIT) {
-          throw new Error('endTurn: hand exceeds limit ' + HAND_LIMIT);
+          throw ruleError('endTurn: hand exceeds limit ' + HAND_LIMIT);
         }
         var seenD = {};
         discards.forEach(function (id) {
-          if (seenD[id] || pl.hand.indexOf(id) < 0) throw new Error('endTurn: invalid discard ' + id);
+          if (seenD[id] || pl.hand.indexOf(id) < 0) throw ruleError('endTurn: invalid discard ' + id);
           seenD[id] = true;
         });
         discards.forEach(function (id) { moveHandToDiscard(state, p, id); });
@@ -1056,7 +1174,7 @@
         return state;
       }
       default:
-        throw new Error('unknown action: ' + action.type);
+        throw ruleError('unknown action: ' + action.type);
     }
   }
 
@@ -1066,12 +1184,12 @@
     if (frames === 'combined') {
       // 上級版：スペシャル＋カード効果で合計1回まで
       if (ts.specialsUsed + ts.cardEffectsUsed >= 1) {
-        throw new Error('effect frame exhausted (combined)');
+        throw ruleError('effect frame exhausted (combined)');
       }
     } else {
       // シンプル版：別枠
-      if (kind === 'card' && ts.cardEffectsUsed >= 1) throw new Error('card effect already used this turn');
-      if (kind === 'special' && ts.specialsUsed >= 1) throw new Error('special already used this turn');
+      if (kind === 'card' && ts.cardEffectsUsed >= 1) throw ruleError('card effect already used this turn');
+      if (kind === 'special' && ts.specialsUsed >= 1) throw ruleError('special already used this turn');
     }
   }
 
@@ -1290,6 +1408,9 @@
     cardEffectFor: cardEffectFor,
     specialUsable: specialUsable,
     barrierActive: barrierActive,
+    isRuleViolation: isRuleViolation,
+    validateSelection: validateSelection,
+    setSpecials: setSpecials,
     computeRoundScore: computeRoundScore
   };
   root.Agari = root.Agari || {};

@@ -12,6 +12,12 @@
   var G = root.Agari.game;
   var R = root.Agari.rng;
 
+  // ルール違反（使用条件が解決直前に変わった等、想定された却下）は想定内として握るが、
+  // プログラム障害は握りつぶさずに投げ直し、テスト失敗として表面化させる（M-06）。
+  function rethrowUnlessRuleViolation(e) {
+    if (!G.isRuleViolation(e)) throw e;
+  }
+
   function membershipMap(state) {
     var m = {};
     state.deckData.patterns.forEach(function (pat) {
@@ -367,7 +373,7 @@
       var sid = chooseSpecial(state, p, level, phase);
       if (sid) {
         try { G.applyAction(state, { type: 'special', specialId: sid }, decide); }
-        catch (e) { /* 条件が変わっていた場合は無理に使わない */ }
+        catch (e) { rethrowUnlessRuleViolation(e); /* ルール違反なら無理に使わない */ }
       }
     };
     var tryCardEffect = function () {
@@ -375,7 +381,7 @@
       var cid = chooseCardEffect(state, p, level);
       if (cid) {
         try { G.applyAction(state, { type: 'cardEffect', cardId: cid }, decide); }
-        catch (e) { /* 同上 */ }
+        catch (e) { rethrowUnlessRuleViolation(e); /* 同上 */ }
       }
     };
     var declareLoop = function () {
@@ -394,7 +400,7 @@
         var ids = allocateDeclaration(state, p, chosen.patternId);
         if (!ids) return;
         try { G.applyAction(state, { type: 'declare', patternId: chosen.patternId, cardIds: ids }, decide); }
-        catch (e) { return; }
+        catch (e) { rethrowUnlessRuleViolation(e); return; }
       }
     };
 

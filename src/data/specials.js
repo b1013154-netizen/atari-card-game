@@ -3,6 +3,7 @@
 //
 // v3修正の反映：
 // - 停電（B3）は spec-v3 第3-3項4 で「次のドローを1枚減らす（最低1枚）」に統一（落とし穴と同形）。
+//   強さ区分も同項の差し替え対象で、落とし穴と同じ「中」に統一済み（旧「強」のまま残っていたものを修正。L-03）。
 // - 金庫（P1）は spec-v3 第3-3項3 で割合型「そのラウンドの完成パターン点合計の+10%」に変更。
 // - 大入り袋（P3）は同項で「上がりボーナスの+30%」に変更。
 // - どんでん返し（R6）の条件は同項で割合化：累計スコア差が「そのデッキの想定1ラウンド総得点の25%以上」。
@@ -42,7 +43,7 @@
     // 妨害系
     { id: 'tatsumaki', name: '竜巻',           system: 'disrupt', strength: 'mid',  simple: true,  effect: { type: 'discardOpponentRandom', n: 1 } },
     { id: 'otoshiana', name: '落とし穴',       system: 'disrupt', strength: 'mid',  simple: false, effect: { type: 'drawReductionOpponent', n: 1 } },
-    { id: 'teiden',    name: '停電',           system: 'disrupt', strength: 'strong', simple: false, effect: { type: 'drawReductionOpponent', n: 1 } },
+    { id: 'teiden',    name: '停電',           system: 'disrupt', strength: 'mid',    simple: false, effect: { type: 'drawReductionOpponent', n: 1 } },
     { id: 'jutai',     name: '渋滞',           system: 'disrupt', strength: 'weak', simple: false, effect: { type: 'blockSpecialOpponent' } },
     { id: 'kyofu',     name: '強風',           system: 'disrupt', strength: 'weak', simple: false, effect: { type: 'returnOpponentToDeck', n: 1 } },
     { id: 'sottai',    name: '早退届',         system: 'disrupt', strength: 'mid',  simple: false, effect: { type: 'removeShieldOpponent', n: 1 } },

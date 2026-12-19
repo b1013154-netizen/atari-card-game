@@ -4,7 +4,10 @@
   'use strict';
 
   function createRng(seed) {
-    return { s: (seed >>> 0) || 1 };
+    // シード0も正規のシードとして扱う（旧実装は || 1 でシード1と同じ系列になっていた。L-02）。
+    // mulberry32 は next() で先に定数を加算するため、状態0からでも系列は縮退しない。
+    // 未指定（null/undefined）のときだけ既定の1を使う。
+    return { s: (seed == null ? 1 : seed) >>> 0 };
   }
 
   // 0 <= x < 1 の小数を返し、状態を進める
