@@ -178,7 +178,9 @@ console.log('=== H-05 selection validation ===');
   }, 'H-05 discardFromHand empty selection');
   check(st2.discardPile.length === discardBefore2 + 1,
     'H-05 discardFromHand: selection discarded something despite being invalid');
-  check(st2.players[0].hand.length === handBefore2, // コスト-1＋ドロー+1で相殺
+  // 中ドローは2026-12-19の決定で「2枚引いて1枚捨てる」に変更されたため、
+  // 不正な選択で捨てる分が発生しなくても コスト-1＋ドロー+2 で手札は +1 になる
+  check(st2.players[0].hand.length === handBefore2 + 1,
     'H-05 discardFromHand: unexpected hand size after invalid selection');
 
   // フェイズ違反・不正なターン終了では状態が変わらない

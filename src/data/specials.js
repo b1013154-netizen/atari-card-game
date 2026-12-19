@@ -10,8 +10,8 @@
 //   実数値はデッキデータ側の dondenThreshold を使う（デッキ1=250。scoring-v3-final.md 第5-2項）。
 // - バーゲンセール（P7）は同項で「定義不能として廃止」のため、このプールには含めない（49件）。
 // - のぞきメガネ（O1）の「並び替え」は spec-v3 第3-3項5 で廃止し「見るだけ」に統一。
-// - 宅配便（S1）の全体サーチは spec-v3 第3-3項6 で「上10枚から選ぶ」範囲制限形への変更が
-//   再計算・検証の対象とされているが未確定のため、現行定義（全体サーチ）のまま実装し TODO とする。
+// - 宅配便（S1）・召喚陣（S2相当）のサーチは、2026-12-19 の決定で「山札の上10枚から選ぶ」
+//   範囲制限形に確定した（エンジン側の searchDeckTop / searchMissingTop で解決する）。
 //
 // simple: true の10種がシンプル版の候補プール（spec-v3 第4-3項）。
 // effect.type はエンジン側の解決ハンドラに対応する。
@@ -27,11 +27,11 @@
     { id: 'hayaoki',   name: '早起き',         system: 'draw', strength: 'weak',   simple: false, effect: { type: 'nextDrawPlus', n: 1 } },
     { id: 'ooogui',    name: '大食い選手権',   system: 'draw', strength: 'strong', simple: false, effect: { type: 'drawNoDeclare', n: 5 } },
     // サーチ系
-    { id: 'takuhai',   name: '宅配便',         system: 'search', strength: 'strong', simple: false, effect: { type: 'searchAny' } },
+    { id: 'takuhai',   name: '宅配便',         system: 'search', strength: 'strong', simple: false, effect: { type: 'searchDeckTop', n: 10 } },
     { id: 'kaimonomemo', name: '買い物メモ',   system: 'search', strength: 'mid',  simple: false, effect: { type: 'searchTopNamed', n: 10 } },
     { id: 'mushimegane', name: '虫めがね',     system: 'search', strength: 'weak', simple: true,  effect: { type: 'takeFromTop', n: 5 } },
     { id: 'yoyakuchumon', name: '予約注文',    system: 'search', strength: 'mid',  simple: false, effect: { type: 'reserveTop' } },
-    { id: 'shokanjin', name: '召喚陣',         system: 'search', strength: 'strong', simple: false, effect: { type: 'searchMissing' } },
+    { id: 'shokanjin', name: '召喚陣',         system: 'search', strength: 'strong', simple: false, effect: { type: 'searchMissingTop', n: 10 } },
     { id: 'sakuin',    name: '索引カード',     system: 'search', strength: 'mid',  simple: false, effect: { type: 'searchTopGenre', n: 6, genre: 'quiz' } },
     // 防御系
     { id: 'higasa',    name: '日傘',           system: 'defense', strength: 'weak', simple: true, effect: { type: 'shield', n: 1 } },

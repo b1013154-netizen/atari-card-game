@@ -3,8 +3,8 @@
 // docs/card-effects.md 第4項（カード個別効果）、docs/spec-v3-two-modes.md（v3での修正）。
 //
 // v3修正の反映：
-// - 中ドロー（カード効果）は spec-v3 第3-3項2 の置換型「1枚引いて、その後手札1枚を捨てる」に変更。
-//   card-effects.md の「カードを1枚引く」のままでは弱（上2枚から選ぶ）より弱くなる逆転があるため。
+// - 中ドロー（カード効果）は置換型。spec-v3 第3-3項2 の「1枚引いて、その後手札1枚を捨てる」から、
+//   2026-12-19 の決定で「2枚引いて、その後1枚捨てる」に変更された（引いた中からも捨てる分を選べる）。
 // - 情報系の「並び替え」は spec-v3 第3-3項5 で廃止され「見るだけ」に統一（完成効果・カード効果とも）。
 // - 信号機の完成効果「次のドローを止める」は spec-v3 第3-3項4 の統一形
 //   「次のドローフェイズで引く枚数を1枚減らす（最低1枚）」に変更。
@@ -46,8 +46,8 @@
   ];
 
   // ペット大集合の完成効果「山札から動物カードを1枚手札に加える」の対象。
-  // TODO: 「動物カード」の範囲は正本ドキュメントで未定義。デッキ1内の生き物カード
-  // （ペット大集合・桃太郎のお供・食物連鎖の構成カード）を対象として実装した。設計確認が必要。
+  // デッキ1内の生き物カード（ペット大集合・桃太郎のお供・食物連鎖の構成カード）の
+  // 9種で確定（2026-12-19 決定）。
   var animalCards = ['犬', '猫', 'ウサギ', '猿', 'キジ', 'バッタ', 'カエル', 'ヘビ', 'タカ'];
 
   // カード個別効果（docs/card-effects.md 第4項、デッキ1登場分61種）。
@@ -62,17 +62,17 @@
     'じゃがいも': { system: 'draw', strength: 'strong', effect: { type: 'draw', n: 2 }, simple: 'same' },
     '玉ねぎ':     { system: 'draw', strength: 'strong', effect: { type: 'draw', n: 2 }, simple: 'same' },
     'にんじん':   { system: 'draw', strength: 'strong', effect: { type: 'draw', n: 2 }, simple: 'same' },
-    'ご飯':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    '味噌汁':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    '焼き魚':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'カレールー': { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'まぐろ':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'サーモン':   { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'えび':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'たまご':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    '猿':         { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'キジ':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
-    'ケーキ':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 1, discard: 1 }, simple: 'same' },
+    'ご飯':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    '味噌汁':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    '焼き魚':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'カレールー': { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'まぐろ':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'サーモン':   { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'えび':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'たまご':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    '猿':         { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'キジ':       { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
+    'ケーキ':     { system: 'draw', strength: 'mid', effect: { type: 'drawThenDiscard', draw: 2, discard: 1 }, simple: 'same' },
     '自転車':     { system: 'draw', strength: 'weak', effect: { type: 'peekTake', n: 2 }, simple: 'same' },
     'ヘルメット': { system: 'draw', strength: 'weak', effect: { type: 'peekTake', n: 2 }, simple: 'same' },
     // 妨害系（「1枚捨てさせる」形はシンプル版でも有効。強5枚はシンプル版でランダム1枚に置き換え）

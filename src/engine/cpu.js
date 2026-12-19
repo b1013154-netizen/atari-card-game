@@ -72,29 +72,6 @@
     });
   }
 
-  // 完成宣言の割り当て（共有カードのインスタンスをなるべく温存する）
-  function allocateDeclaration(state, p, patternId) {
-    var pl = state.players[p];
-    var pattern = state.deckData.patterns.filter(function (x) { return x.id === patternId; })[0];
-    var membership = membershipMap(state);
-    var used = {};
-    var ids = [];
-    for (var i = 0; i < pattern.cards.length; i++) {
-      var nm = pattern.cards[i];
-      var cands = pl.hand.filter(function (id) { return !used[id] && state.cards[id] === nm; });
-      if (cands.length === 0) return null;
-      cands.sort(function (a, b) {
-        // そのカードが属する他パターンが少ない（＝専用に近い）インスタンスは無いので、
-        // ここでは名前単位の共有度で判断する。実際は同名インスタンスは等価。
-        return 0;
-      });
-      var chosen = cands[0];
-      used[chosen] = true;
-      ids.push(chosen);
-    }
-    return ids;
-  }
-
   // ===== decide プロバイダ（効果解決中の選択） =====
   function makeDecide(state, levels) {
     return function (player, query) {
@@ -164,6 +141,12 @@
             if (rec.baseScore > bestPV) { bestPV = rec.baseScore; bestP = rec.patternId; }
           });
           return bestP;
+        }
+        case 'chooseDefense': {
+          // 身代わり人形とシールドの両方がある時の受け方の選択（H-07）。
+          // 弱い：ランダム。それ以外：カードを失わないシールドを優先する。
+          if (level === 'weak') return R.pick(state.rng, query.options);
+          return query.options.indexOf('shield') >= 0 ? 'shield' : 'standin';
         }
         default:
           return null;
@@ -325,7 +308,7 @@
         var tm = byType(['recoverAny']);
         if (tm) return tm;
       }
-      var mg = byType(['takeFromTop', 'searchAny', 'searchMissing', 'rescueKey']);
+      var mg = byType(['takeFromTop', 'searchDeckTop', 'searchMissingTop', 'rescueKey']);
       if (mg) return mg;
     }
     if (pl.hand.length <= 5) {
@@ -353,9 +336,11 @@
     var level = levels[p];
     var rng = state.rng;
 
-    // ドロー（選択ドローON時は捨て札の一番上が必要カードなら拾う）
+    // ドロー（選択ドローON時は捨て札の一番上が必要カードなら拾う。
+    // ドロー妨害で1枚しか引けない時は選択ドローを使えないため、その場合は山札から引く）
     var choice = 'deck';
-    if (state.config.choiceDraw && state.discardPile.length > 0) {
+    var drawCount = 2 + state.players[p].nextDrawBonus + state.pendingDrawDelta[p];
+    if (state.config.choiceDraw && state.discardPile.length > 0 && drawCount >= 2) {
       var topName = state.cards[state.discardPile[state.discardPile.length - 1]];
       if (level === 'weak') {
         if (R.next(rng) < 0.3) choice = 'mixed';
@@ -390,16 +375,15 @@
         var ts = state.turnState;
         if (!ts || ts.noDeclare || ts.declarationsUsed >= 1 + ts.extraDeclarations) return;
         if (skipDeclare) return;
-        var status = G.patternStatus(state, p);
-        var completable = status.filter(function (st) { return st.completable; });
-        if (completable.length === 0) return;
-        completable.sort(function (a, b) { return b.score - a.score; });
+        // 合法な宣言候補はエンジン側の共通関数で列挙する（C-01）。
+        // 粘土・オールマイティ券を使う候補もここに含まれる。
+        var candidates = G.listLegalDeclarations(state, p);
+        if (candidates.length === 0) return;
+        candidates.sort(function (a, b) { return b.score - a.score; });
         var chosen = level === 'weak'
-          ? R.pick(rng, completable)
-          : completable[0];
-        var ids = allocateDeclaration(state, p, chosen.patternId);
-        if (!ids) return;
-        try { G.applyAction(state, { type: 'declare', patternId: chosen.patternId, cardIds: ids }, decide); }
+          ? R.pick(rng, candidates)
+          : candidates[0];
+        try { G.applyAction(state, { type: 'declare', patternId: chosen.patternId, cardIds: chosen.cardIds }, decide); }
         catch (e) { rethrowUnlessRuleViolation(e); return; }
       }
     };
