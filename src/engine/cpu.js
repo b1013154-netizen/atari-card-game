@@ -56,12 +56,13 @@
   }
 
   // 狙いの評価：最も完成に近いパターン（同点なら高得点）。
-  // 完成済みパターンは狙いから除外する（R-11）。
+  // 完成済みパターンと、完成不可と確定したパターンは狙いから除外する（R-11）。
   function bestTarget(state, p) {
     var status = G.patternStatus(state, p);
     var best = null;
     status.forEach(function (st) {
       if (st.completedCount > 0) return;
+      if (st.availability === 'impossible') return;
       if (!best ||
           st.missing.length < best.missing.length ||
           (st.missing.length === best.missing.length && st.score > best.score)) {
@@ -74,7 +75,8 @@
   function isNeededCard(state, p, name) {
     var status = G.patternStatus(state, p);
     return status.some(function (st) {
-      return st.completedCount === 0 && st.missing.indexOf(name) >= 0 && st.missing.length <= 2;
+      return st.completedCount === 0 && st.availability !== 'impossible' &&
+        st.missing.indexOf(name) >= 0 && st.missing.length <= 2;
     });
   }
 
@@ -86,10 +88,13 @@
       var pl = state.players[player];
       switch (query.kind) {
         case 'pickFromTop': {
-          if (level === 'weak') return R.pick(state.rng, query.cards);
+          // 消費済みインスタンスは取得しない（R-11）。候補は物理カードIDで判定する
+          var usableTop = query.cards.filter(function (id) { return !G.isSpentInstance(state, id); });
+          var poolTop = usableTop.length ? usableTop : query.cards;
+          if (level === 'weak') return R.pick(state.rng, poolTop);
           // 自分の狙いに必要なカードを優先
           var bestPick = null, bestVal = -Infinity;
-          query.cards.forEach(function (id) {
+          poolTop.forEach(function (id) {
             var v = cardValue(state, player, id, membership);
             if (isNeededCard(state, player, state.cards[id])) v += 50;
             if (v > bestVal) { bestVal = v; bestPick = id; }
@@ -97,9 +102,12 @@
           return bestPick;
         }
         case 'pickFromDiscard': {
-          if (level === 'weak') return R.pick(state.rng, query.cards);
+          // 消費済みインスタンスは回収しない（R-11）
+          var usableDis = query.cards.filter(function (id) { return !G.isSpentInstance(state, id); });
+          var poolDis = usableDis.length ? usableDis : query.cards;
+          if (level === 'weak') return R.pick(state.rng, poolDis);
           var bestD = null, bestDV = -Infinity;
-          query.cards.forEach(function (id) {
+          poolDis.forEach(function (id) {
             var v = cardValue(state, player, id, membership);
             if (isNeededCard(state, player, state.cards[id])) v += 50;
             if (v > bestDV) { bestDV = v; bestD = id; }
@@ -208,9 +216,10 @@
     };
 
     // 強い：捨て札に不足カードがあれば回収を使う
+    // （消費済みインスタンスは物理IDで除外する。R-11）
     if (level === 'strong' && target) {
       var inDiscard = state.discardPile.some(function (id) {
-        return target.missing.indexOf(state.cards[id]) >= 0;
+        return !G.isSpentInstance(state, id) && target.missing.indexOf(state.cards[id]) >= 0;
       });
       if (inDiscard) {
         var rec = pickByType(['recover'], nonPrecious);
@@ -245,7 +254,9 @@
     var avail = pl.specials.filter(function (s) {
       if (s.used) return false;
       var def = root.Agari.specials.byId[s.id];
-      return def && G.specialUsable(state, p, def);
+      // CPUの使用判断は公開情報のみの候補判定で行う（R-08）。
+      // 確定判定は applyAction 側が使用時点で検証する。
+      return def && G.specialCandidateUsable(state, p, def);
     });
     if (avail.length === 0) return null;
     var byType = function (types) {
@@ -311,7 +322,7 @@
     }
     if (target && target.missing.length === 1) {
       var inDiscard2 = state.discardPile.some(function (id) {
-        return target.missing.indexOf(state.cards[id]) >= 0;
+        return !G.isSpentInstance(state, id) && target.missing.indexOf(state.cards[id]) >= 0;
       });
       if (inDiscard2) {
         var tm = byType(['recoverAny']);
@@ -350,10 +361,13 @@
     var choice = 'deck';
     var drawCount = 2 + state.players[p].nextDrawBonus + state.pendingDrawDelta[p];
     if (state.config.choiceDraw && state.discardPile.length > 0 && drawCount >= 2) {
-      var topName = state.cards[state.discardPile[state.discardPile.length - 1]];
+      var topId = state.discardPile[state.discardPile.length - 1];
+      var topName = state.cards[topId];
+      // 捨て札の一番上が消費済みインスタンスなら、名前が必要カードでも拾わない（R-11）
+      var topUsable = !G.isSpentInstance(state, topId);
       if (level === 'weak') {
-        if (R.next(rng) < 0.3) choice = 'mixed';
-      } else if (isNeededCard(state, p, topName)) {
+        if (topUsable && R.next(rng) < 0.3) choice = 'mixed';
+      } else if (topUsable && isNeededCard(state, p, topName)) {
         choice = 'mixed';
       }
     }

@@ -161,11 +161,20 @@
     };
 
     dealSpecials(state);
-    startRound(state);
-    // スペシャルの確定タイミングは状態遷移として固定する（R-04）：
-    // setup → draw → action → roundEnd。上級版の自選（chooseSpecials）は
-    // setup フェイズの間だけ可能で、最初のドローで setup は閉じる。
+    // 開始順序（Q-22／R-04）：デッキ決定 → スペシャル選択・確定 → 初期手札配布 → 対戦開始。
+    // createMatch の責務は「デッキ決定と setup 状態の生成」までで、初期手札は
+    // まだ配らない。上級版の自選は setup フェイズの chooseSpecials で行い、
+    // startMatch でスペシャルを確定して第1ラウンドの生成と配札を行う。
     state.phase = 'setup';
+    return state;
+  }
+
+  // 対戦開始（Q-22／R-04）：スペシャルを確定し、第1ラウンドを生成して
+  // 初期手札を配る。setup フェイズでのみ呼べる。
+  function startMatch(state) {
+    if (state.phase !== 'setup') throw ruleError('startMatch: match already started');
+    startRound(state);
+    log(state, '対戦開始');
     return state;
   }
 
@@ -421,9 +430,41 @@
     };
   }
 
+  // キャンセルを表す例外（Q-21）。decide コールバックがこれを投げると
+  // 「プレイヤーが選択をキャンセルした」として扱う。通常の例外（技術的
+  // エラー）とは区別し、そちらは従来通り巻き戻しの対象になる。
+  function cancelError(msg) {
+    var e = new Error(msg || 'cancelled');
+    e.name = 'CancelError';
+    e.cancel = true;
+    return e;
+  }
+
+  function isCancelError(e) {
+    return !!e && (e.cancel === true || e.name === 'CancelError');
+  }
+
   function ask(state, decide, player, query) {
-    var fn = decide || defaultDecide(state);
-    return fn(player, query);
+    var ctx = state._actionCtx;
+    // 非公開情報（山札の並び・相手の手札など）を開示するクエリは、発行した
+    // 時点で開示済みとする（プレイヤーは候補を見てから判断するため）。
+    if (ctx && query.discloses) ctx.disclosed = true;
+    var fn = (ctx && ctx.useDefault) ? defaultDecide(state) : (decide || defaultDecide(state));
+    try {
+      return fn(player, query);
+    } catch (e) {
+      // 開示後のキャンセルは不可（Q-21／R-03-2）：キャンセルは受け付けず、
+      // このアクションの残りの選択は既定の選択で解決して処理を完遂する。
+      // 技術的エラー（キャンセル以外）はこの限りではなく、そのまま投げて
+      // applyAction の巻き戻しに委ねる。
+      if (ctx && ctx.disclosed && isCancelError(e)) {
+        ctx.cancelRejected = true;
+        ctx.useDefault = true;
+        log(state, '情報開示後のためキャンセルは受け付けられなかった');
+        return defaultDecide(state)(player, query);
+      }
+      throw e;
+    }
   }
 
   // 選択コールバックの戻り値の共通検証（H-05）。
@@ -444,6 +485,18 @@
       seen[id] = true;
     });
     return ids;
+  }
+
+  // 単一選択の共通検証（R-03-1）：1つを指定する全ての処理はこれを通す。
+  // 戻り値が候補（candidates）に含まれなければ例外を投げる。不正な選択で
+  // 別のカードを自動選択して処理を続けることはしない（例外は applyAction の
+  // 巻き戻しで状態復元される）。candidates の要素はインスタンスIDでも
+  // カード名でもよい（呼び出し側の候補集合と戻り値の型を一致させること）。
+  function validateSingleSelection(id, candidates) {
+    if (id == null || candidates.indexOf(id) < 0) {
+      throw ruleError('selection: ' + id + ' is not a candidate');
+    }
+    return id;
   }
 
   // ===== シールド／結界 =====
@@ -634,11 +687,11 @@
       case 'drawReturnBottom': {
         drawCards(state, actor, effect.draw);
         if (pl.hand.length > 0) {
-          var back = ask(state, decide, actor, { kind: 'returnToBottom', count: effect.back });
-          if (back && pl.hand.indexOf(back) >= 0) {
-            pl.hand.splice(pl.hand.indexOf(back), 1);
-            state.deck.unshift(back);
-          }
+          var back = validateSingleSelection(
+            ask(state, decide, actor, { kind: 'returnToBottom', count: effect.back }),
+            pl.hand);
+          pl.hand.splice(pl.hand.indexOf(back), 1);
+          state.deck.unshift(back);
         }
         break;
       }
@@ -661,8 +714,9 @@
         if (!ensureDeck(state)) break;
         var top = topCards(state, effect.n);
         if (top.length === 0) break;
-        var take = ask(state, decide, actor, { kind: 'pickFromTop', cards: top });
-        if (top.indexOf(take) < 0) take = top[top.length - 1];
+        var take = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'pickFromTop', cards: top, discloses: true }),
+          top);
         top.forEach(function (id) { removeFromDeck(state, id); });
         top.forEach(function (id) { if (id !== take) state.deck.unshift(id); });
         pl.hand.push(take);
@@ -672,8 +726,9 @@
         if (!ensureDeck(state)) break;
         var top2 = topCards(state, effect.n);
         if (top2.length === 0) break;
-        var pick = ask(state, decide, actor, { kind: 'pickFromTop', cards: top2 });
-        if (top2.indexOf(pick) < 0) pick = top2[top2.length - 1];
+        var pick = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'pickFromTop', cards: top2, discloses: true }),
+          top2);
         removeFromDeck(state, pick);
         pl.hand.push(pick);
         break;
@@ -690,8 +745,9 @@
         });
         var cands = top3.filter(function (id) { return allowed[state.cards[id]]; });
         if (cands.length > 0) {
-          var pick3 = ask(state, decide, actor, { kind: 'pickFromTop', cards: cands });
-          if (cands.indexOf(pick3) < 0) pick3 = cands[0];
+          var pick3 = validateSingleSelection(
+            ask(state, decide, actor, { kind: 'pickFromTop', cards: cands, discloses: true }),
+            cands);
           removeFromDeck(state, pick3);
           pl.hand.push(pick3);
         }
@@ -713,7 +769,9 @@
       case 'searchAny': {
         var names = distinctDeckNames(state);
         if (names.length === 0) break;
-        var want = ask(state, decide, actor, { kind: 'searchPick', candidates: names });
+        var want = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'searchPick', candidates: names }),
+          names);
         var inst = findInDeck(state, want);
         if (inst) {
           removeFromDeck(state, inst);
@@ -730,7 +788,10 @@
         var seenD2 = {};
         topD.forEach(function (id) { seenD2[state.cards[id]] = true; });
         var namesD = Object.keys(seenD2);
-        var wantD = ask(state, decide, actor, { kind: 'searchPick', candidates: namesD });
+        // 上n枚の内訳は非公開情報なので、この選択は開示を伴う（Q-21）
+        var wantD = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'searchPick', candidates: namesD, discloses: true }),
+          namesD);
         var instD = null;
         for (var di = topD.length - 1; di >= 0; di--) {
           if (state.cards[topD[di]] === wantD) { instD = topD[di]; break; }
@@ -754,7 +815,10 @@
         });
         var namesT = Object.keys(inTop);
         if (namesT.length === 0) break;
-        var wantT = ask(state, decide, actor, { kind: 'searchPick', candidates: namesT });
+        // 「上n枚に不足カードのどれがあるか」は非公開情報なので開示を伴う（Q-21）
+        var wantT = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'searchPick', candidates: namesT, discloses: true }),
+          namesT);
         var instT = null;
         for (var ti = topT.length - 1; ti >= 0; ti--) {
           if (state.cards[topT[ti]] === wantT) { instT = topT[ti]; break; }
@@ -768,7 +832,9 @@
       }
       case 'searchTopNamed': {
         var names2 = distinctPatternCardNames(state);
-        var want2 = ask(state, decide, actor, { kind: 'declareName', candidates: names2 });
+        var want2 = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'declareName', candidates: names2 }),
+          names2);
         var top4 = topCards(state, effect.n);
         var hit = null;
         for (var j = top4.length - 1; j >= 0; j--) {
@@ -780,7 +846,9 @@
       case 'reserveTop': {
         var names3 = distinctDeckNames(state);
         if (names3.length === 0) break;
-        var want3 = ask(state, decide, actor, { kind: 'searchPick', candidates: names3 });
+        var want3 = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'searchPick', candidates: names3 }),
+          names3);
         var inst3 = findInDeck(state, want3);
         if (inst3) { removeFromDeck(state, inst3); state.deck.push(inst3); }
         break;
@@ -788,7 +856,9 @@
       case 'searchMissing': {
         var missing = missingComponentNames(state, actor, true);
         if (missing.length === 0) break;
-        var want4 = ask(state, decide, actor, { kind: 'searchPick', candidates: missing });
+        var want4 = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'searchPick', candidates: missing }),
+          missing);
         var inst4 = findInDeck(state, want4);
         if (inst4) {
           removeFromDeck(state, inst4);
@@ -806,8 +876,9 @@
         });
         var cands5 = top5.filter(function (id) { return genreCards[state.cards[id]]; });
         if (cands5.length > 0) {
-          var pick5 = ask(state, decide, actor, { kind: 'pickFromTop', cards: cands5 });
-          if (cands5.indexOf(pick5) < 0) pick5 = cands5[0];
+          var pick5 = validateSingleSelection(
+            ask(state, decide, actor, { kind: 'pickFromTop', cards: cands5, discloses: true }),
+            cands5);
           removeFromDeck(state, pick5);
           pl.hand.push(pick5);
         } else {
@@ -868,8 +939,9 @@
       case 'swapWithOpponent': {
         var oHand2 = state.players[opp].hand;
         if (pl.hand.length === 0 || oHand2.length === 0) break; // 相手の手札0枚では発動しない（v1細則）
-        var give = ask(state, decide, actor, { kind: 'giveCard' });
-        if (pl.hand.indexOf(give) < 0) give = pl.hand[0];
+        var give = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'giveCard' }),
+          pl.hand);
         var takeIdx = R.nextInt(state.rng, oHand2.length);
         var theirs = oHand2[takeIdx];
         pl.hand.splice(pl.hand.indexOf(give), 1);
@@ -882,8 +954,9 @@
         if (state.discardPile.length === 0) break;
         var rid;
         if (effect.mode === 'choice') {
-          rid = ask(state, decide, actor, { kind: 'pickFromDiscard', cards: state.discardPile.slice() });
-          if (state.discardPile.indexOf(rid) < 0) rid = state.discardPile[state.discardPile.length - 1];
+          rid = validateSingleSelection(
+            ask(state, decide, actor, { kind: 'pickFromDiscard', cards: state.discardPile.slice() }),
+            state.discardPile);
         } else {
           rid = R.pick(state.rng, state.discardPile);
         }
@@ -955,8 +1028,10 @@
           look.push(pool4.splice(R.nextInt(state.rng, pool4.length), 1)[0]);
         }
         pl.knowledge.push({ turnSeq: state.turnSeq, type: 'opponentHandSample', cards: namesOf(state, look) });
-        var victim = ask(state, decide, actor, { kind: 'pickFromTop', cards: look });
-        if (look.indexOf(victim) < 0) victim = look[0];
+        // 相手の手札の内訳は非公開情報なので、この選択は開示を伴う（Q-21）
+        var victim = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'pickFromTop', cards: look, discloses: true }),
+          look);
         if (moveHandToDiscard(state, opp, victim)) recordInsurance(state, opp, victim);
         break;
       }
@@ -978,16 +1053,20 @@
       case 'halveOpponentPattern': {
         var oComp = state.players[opp].completed;
         if (oComp.length === 0) break;
-        var targetRec = ask(state, decide, actor, { kind: 'pickOpponentPattern', patterns: oComp.map(function (r) { return r.patternId; }) });
-        var rec = oComp.filter(function (r) { return r.patternId === targetRec; })[0] || oComp[oComp.length - 1];
+        var compIds = oComp.map(function (r) { return r.patternId; });
+        var targetRec = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'pickOpponentPattern', patterns: compIds }),
+          compIds);
+        var rec = oComp.filter(function (r) { return r.patternId === targetRec; })[0];
         rec.halved = true;
         log(state, 'どんでん返し：相手の「' + rec.patternId + '」の得点を半分にした');
         break;
       }
       case 'copyCard': {
         if (pl.hand.length === 0) break;
-        var target5 = ask(state, decide, actor, { kind: 'copyTarget', cards: pl.hand.slice() });
-        if (pl.hand.indexOf(target5) < 0) target5 = pl.hand[0];
+        var target5 = validateSingleSelection(
+          ask(state, decide, actor, { kind: 'copyTarget', cards: pl.hand.slice() }),
+          pl.hand);
         var nid = 'i' + (++state.instanceSeq);
         state.cards[nid] = state.cards[target5];
         state.totalInstances++;
@@ -1019,8 +1098,9 @@
         var top7 = topCards(state, effect.n);
         var cands7 = top7.filter(function (id) { return allowedT[state.cards[id]]; });
         if (cands7.length > 0) {
-          var pick7 = ask(state, decide, actor, { kind: 'pickFromTop', cards: cands7 });
-          if (cands7.indexOf(pick7) < 0) pick7 = cands7[0];
+          var pick7 = validateSingleSelection(
+            ask(state, decide, actor, { kind: 'pickFromTop', cards: cands7, discloses: true }),
+            cands7);
           removeFromDeck(state, pick7);
           pl.hand.push(pick7);
         } else {
@@ -1111,6 +1191,10 @@
   // requireProgress=true の場合は「構成カードを1枚以上持っているパターン」に限る（召喚陣）。
   // 使用済みインスタンス（R-01）は宣言に使えないため「持っている」数には数えない
   // （召喚陣の不足カード判定もこの基準に統一する）。
+  // 候補からの除外（R-08）：
+  //   - 完成済みパターン（同じパターンは1ラウンド1回までなので狙う意味がない）
+  //   - 全コピーが消費済みで、手札の外に使用可能なコピーが残っていないカード
+  //     （サーチで取りに行っても使える実物が存在しない）
   function missingComponentNames(state, p, requireProgress) {
     var pl = state.players[p];
     var handNames = {};
@@ -1118,11 +1202,23 @@
       if (isSpentInstance(state, id)) return;
       handNames[state.cards[id]] = (handNames[state.cards[id]] || 0) + 1;
     });
+    var totalCount = {}, spentCount = {};
+    Object.keys(state.cards).forEach(function (id) {
+      var nm = state.cards[id];
+      totalCount[nm] = (totalCount[nm] || 0) + 1;
+      if (isSpentInstance(state, id)) spentCount[nm] = (spentCount[nm] || 0) + 1;
+    });
     var out = {};
     state.deckData.patterns.forEach(function (pat) {
+      if (pl.completed.some(function (r) { return r.patternId === pat.id; })) return;
       var haveAny = pat.cards.some(function (nm) { return handNames[nm] > 0; });
       if (requireProgress && !haveAny) return;
-      pat.cards.forEach(function (nm) { if (!handNames[nm]) out[nm] = true; });
+      pat.cards.forEach(function (nm) {
+        if (handNames[nm]) return;
+        var usableOutside = (totalCount[nm] || 0) - (spentCount[nm] || 0) - (handNames[nm] || 0);
+        if (usableOutside <= 0) return;
+        out[nm] = true;
+      });
     });
     return Object.keys(out);
   }
@@ -1227,8 +1323,15 @@
 
   function applyAction(state, action, decide) {
     var snap = snapshotState(state);
+    // アクション中の選択コンテキスト（Q-21／R-03-2）：
+    // 非公開情報を開示するクエリを発行したかどうかと、開示後キャンセルが
+    // 拒否されたかどうかを記録する。スナップショットには含めない
+    // （巻き戻し時は restoreState がこのキーを消す）。
+    state._actionCtx = { disclosed: false, cancelRejected: false, useDefault: false };
     try {
-      return applyActionInternal(state, action, decide);
+      var result = applyActionInternal(state, action, decide);
+      delete state._actionCtx;
+      return result;
     } catch (e) {
       restoreState(state, snap);
       throw e;
@@ -1243,7 +1346,8 @@
     var pl = state.players[p];
     switch (action.type) {
       case 'draw': {
-        if (state.phase !== 'draw' && state.phase !== 'setup') throw ruleError('draw: not in draw phase');
+        // setup 中はドローできない（対戦開始は startMatch で行う。Q-22／R-04）
+        if (state.phase !== 'draw') throw ruleError('draw: not in draw phase');
         var wantMixed = state.config.choiceDraw && action.choice === 'mixed';
         if (action.choice === 'mixed' && !state.config.choiceDraw) {
           throw ruleError('draw: choice draw is OFF');
@@ -1420,21 +1524,20 @@
     // ラウンド終了時ではなく「次の自分のターン開始時」に手札へ回収する。
     // 記録時点から所在が変わっている場合は、捨て札にある場合のみ戻す。
     // 回収の機会は1ラウンドに1回だけ（戻した後に再度記録はしない）。
-    // 回収の時点で手札が上限14枚に達している場合は回収できない（改訂3細則・R-06）。
-    // その場合は対象カードは捨て札に残り、記録も保持して次のターン開始時に再試行する。
+    // 回収の時点で手札が上限14枚に達している場合は回収できない（R-06）。
+    // その場合も再試行はせず、その場で終了する（Q-20）：対象カードは
+    // 捨て札に残り、記録は消費される（次のターン開始時に持ち越さない）。
     if (pl.flags.insuranceCard) {
       var insIdx = state.discardPile.indexOf(pl.flags.insuranceCard);
-      if (insIdx >= 0 && pl.hand.length >= HAND_LIMIT) {
-        log(state, '保険証：手札が上限のため回収できなかった');
-      } else {
-        if (insIdx >= 0) {
-          state.discardPile.splice(insIdx, 1);
-          pl.hand.push(pl.flags.insuranceCard);
-          log(state, '保険証：捨てさせられたカードが手札に戻った');
-        }
-        pl.flags.insuranceClaimed = true;
-        pl.flags.insuranceCard = null;
+      if (insIdx >= 0 && pl.hand.length < HAND_LIMIT) {
+        state.discardPile.splice(insIdx, 1);
+        pl.hand.push(pl.flags.insuranceCard);
+        log(state, '保険証：捨てさせられたカードが手札に戻った');
+      } else if (insIdx >= 0) {
+        log(state, '保険証：手札が上限のため回収できなかった（回収機会はこのターン開始時のみ）');
       }
+      pl.flags.insuranceClaimed = true;
+      pl.flags.insuranceCard = null;
     }
     state.turnState = {
       declarationsUsed: 0,
@@ -1451,8 +1554,14 @@
     pl.blockSpecialNextTurn = false;
   }
 
-  // 効果の対象が存在しない場合は使えない（M-03）
-  function effectTargetExists(state, p, effect) {
+  // 効果の対象が存在しない場合は使えない（M-03）。
+  // 判定は2段階に分ける（R-08）：
+  //   stage='candidate' … 候補判定。公開情報（捨て札・完成実績・スコア・枚数）と
+  //     自分の手札だけで判定し、非公開情報（山札の中身・並び）には依存しない。
+  //     CPUの使用判断とUIの事前表示はこちらを使う。
+  //   stage='final' … 確定判定。使用時点の実状態で判定する（山札の上10枚に
+  //     対象があるか等）。applyAction の検証はこちらを使う。
+  function effectTargetExists(state, p, effect, stage) {
     if (!effect) return true;
     switch (effect.type) {
       case 'recover':
@@ -1464,20 +1573,34 @@
       case 'searchMissing':
         return state.deck.length > 0 && missingComponentNames(state, p, true).length > 0;
       case 'searchMissingTop': {
-        // 召喚陣（Q-19／R-08）：使用可否は常時公開せず、使用操作の時点で
-        // 山札の上10枚に対象（不足している構成カード）があるかを確認する。
-        // UIはこの判定を事前の使用可否表示に使わないこと。
+        // 召喚陣（Q-19／R-08）：候補判定では上10枚を覗かず、「不足カードが
+        // あり、山札が空でない」ことだけを見る。確定判定でのみ、使用操作の
+        // 時点で山札の上10枚に対象があるかを確認する。
+        // UIは確定判定を事前の使用可否表示に使わないこと。
         if (state.deck.length === 0) return false;
         var missingTop = missingComponentNames(state, p, true);
         if (missingTop.length === 0) return false;
+        if (stage !== 'final') return true;
         return topCards(state, effect.n || 10).some(function (id) {
           return missingTop.indexOf(state.cards[id]) >= 0;
         });
       }
-      case 'searchAnimal':
-        return state.deck.some(function (id) {
-          return state.deckData.animalCards.indexOf(state.cards[id]) >= 0;
+      case 'searchAnimal': {
+        if (stage === 'final') {
+          return state.deck.some(function (id) {
+            return state.deckData.animalCards.indexOf(state.cards[id]) >= 0;
+          });
+        }
+        // 候補判定：捨て札と自分の手札に無い動物カードが残っていれば、
+        // 山札に残っている可能性を否定できないため候補に残す。
+        var accounted = {};
+        state.discardPile.forEach(function (id) { accounted[id] = true; });
+        state.players[p].hand.forEach(function (id) { accounted[id] = true; });
+        return Object.keys(state.cards).some(function (id) {
+          return !accounted[id] &&
+            state.deckData.animalCards.indexOf(state.cards[id]) >= 0;
         });
+      }
       case 'halveOpponentPattern':
         return state.players[opponentOf(p)].completed.length > 0;
       default:
@@ -1485,8 +1608,11 @@
     }
   }
 
-  // スペシャルの使用条件（special-cards-50.md の条件付きカード）
-  function specialUsable(state, p, sdef) {
+  // スペシャルの使用条件（special-cards-50.md の条件付きカード）。
+  // 2段階判定（R-08）：specialCandidateUsable は公開情報のみの候補判定
+  // （CPU・UIの事前判断用）、specialUsable は使用時点の確定判定
+  // （applyAction の検証用）。物まね芸人のコピー元判定も同じ段階で再帰する。
+  function specialUsableInternal(state, p, sdef, stage) {
     var pl = state.players[p];
     var opp = state.players[opponentOf(p)];
     // 物まね芸人（R-07）：コピー元の使用条件をコピー側が満たさない場合は、
@@ -1497,7 +1623,7 @@
       if (!srcIdM) return false;
       var srcM = root.Agari.specials.byId[srcIdM];
       if (!srcM || (srcM.effect && srcM.effect.type === 'mimic')) return false;
-      if (!specialUsable(state, p, srcM)) return false;
+      if (!specialUsableInternal(state, p, srcM, stage)) return false;
     }
     // 大食い選手権は「このターン完成宣言できない」が代償のため、
     // 完成宣言した後では使えない（M-02）
@@ -1505,7 +1631,7 @@
         state.turnState && state.turnState.declarationsUsed > 0) {
       return false;
     }
-    if (!effectTargetExists(state, p, sdef.effect)) return false;
+    if (!effectTargetExists(state, p, sdef.effect, stage)) return false;
     switch (sdef.usableWhen) {
       case 'losing':
         return state.scores[p] < state.scores[opponentOf(p)];
@@ -1535,6 +1661,16 @@
       default:
         return true;
     }
+  }
+
+  // 確定判定（使用時点）：applyAction の検証と、解決側の再確認はこちらを使う
+  function specialUsable(state, p, sdef) {
+    return specialUsableInternal(state, p, sdef, 'final');
+  }
+
+  // 候補判定（公開情報のみ）：CPUの使用判断とUIの事前表示はこちらを使う
+  function specialCandidateUsable(state, p, sdef) {
+    return specialUsableInternal(state, p, sdef, 'candidate');
   }
 
   // ===== 得点計算・ラウンド終了 =====
@@ -1617,11 +1753,12 @@
 
   // ===== 参照用ヘルパー（UI・CPU共用） =====
   // 回収手段が自分に残っているか（完成可否の判定用）。
-  // 未使用の回収系スペシャル／手札の回収系カードがあれば確実に残っている。
-  // それらが無くても、山札＋相手の手札（所在不明のゾーン）に回収系カードが
-  // 残っている可能性を否定できない間は「残っている」とみなす（楽観側に倒し、
+  // 未使用の回収系スペシャル／手札の使用可能な回収系カードがあれば確実に残っている。
+  // それらが無くても、所在不明ゾーンに使用可能な回収系カードが残っている
+  // 可能性を否定できない間は「残っている」とみなす（楽観側に倒し、
   // 完成不可は確定した場合だけに使う）。
-  function hasRecoverAccess(state, p, membership, discardCount, handCount) {
+  // counts は patternStatus が数えた物理枚数の集計（消費済みを分離済み）。
+  function hasRecoverAccess(state, p, counts) {
     var pl = state.players[p];
     var hasSpecial = pl.specials.some(function (s) {
       if (s.used) return false;
@@ -1634,13 +1771,14 @@
       return eff && eff.type === 'recover';
     });
     for (var i = 0; i < recoverNames.length; i++) {
-      if ((handCount[recoverNames[i]] || 0) > 0) return true;
+      if ((counts.handEligible[recoverNames[i]] || 0) > 0) return true;
     }
     for (var j = 0; j < recoverNames.length; j++) {
       var nm = recoverNames[j];
-      var total = (membership[nm] || 0) >= 2 ? 3 : 2;
-      var accounted = (discardCount[nm] || 0) + (handCount[nm] || 0);
-      if (total - accounted > 0) return true;
+      // 使用可能なコピーが所在不明ゾーンに残っている可能性
+      var usableUnknown = (counts.total[nm] || 0) - (counts.spent[nm] || 0) -
+        (counts.handAll[nm] || 0) - (counts.discardAll[nm] || 0);
+      if (usableUnknown > 0) return true;
     }
     return false;
   }
@@ -1654,9 +1792,11 @@
   //   'impossible'  … 完成不可（回収・代替手段を含めても足りないことが確定した場合のみ）
   //   'open'        … 通常の進行中（段階表示の対象外。「あと◯枚」表示を使う）
   // 完成不可の判定（R-05）：回収・代替手段として、捨て札のリシャッフル（未使用の
-  // 延長戦を含む）、回収系スペシャル／カード効果、選択ドロー（捨て札の一番上）、
-  // コピー機（手札にある同名カードの複製）、オールマイティ券・粘土（不足1枚分の
-  // 代替）をすべて見込む。厳密に不能と確定できない場合は 'hard' に倒す。
+  // 延長戦を含む）、回収系スペシャル／カード効果、選択ドロー（繰り返し拾って
+  // 掘り進められるため、必要カードが一番上でなくても捨て札の使用可能な分は
+  // 見込む）、コピー機（手札にある同名カードの複製）、オールマイティ券・粘土
+  // （不足1枚分の代替）をすべて見込む。残り枚数は消費済みインスタンスを
+  // 除外して数え直す。厳密に不能と確定できない場合は 'hard' に倒す。
   // 相手の手札の中身や山札の並びなど非公開情報は使わない（所在不明ゾーンは
   // 「山札＋相手の手札」の合算として扱う）。
   // 上級版では各パターンに breakdown（不足カードごとの残り枚数内訳：
@@ -1664,30 +1804,30 @@
   function patternStatus(state, p) {
     var pl = state.players[p];
     var eligibleNames = namesOf(state, pl.hand.filter(function (id) { return !isSpentInstance(state, id); }));
-    var membership = {};
-    state.deckData.patterns.forEach(function (pat) {
-      pat.cards.forEach(function (nm) { membership[nm] = (membership[nm] || 0) + 1; });
+    // 物理枚数の集計（R-05）：消費済みインスタンスは使用可能な残り枚数に
+    // 数えない。総数は state.cards の実インスタンス数で数えるため、
+    // コピー機で生成された分も正しく反映される。
+    var counts = { total: {}, spent: {}, handAll: {}, handEligible: {}, discardAll: {}, discardUsable: {} };
+    Object.keys(state.cards).forEach(function (id) {
+      var nm = state.cards[id];
+      counts.total[nm] = (counts.total[nm] || 0) + 1;
+      if (isSpentInstance(state, id)) counts.spent[nm] = (counts.spent[nm] || 0) + 1;
     });
-    var discardCount = {};
     state.discardPile.forEach(function (id) {
       var nm = state.cards[id];
-      discardCount[nm] = (discardCount[nm] || 0) + 1;
+      counts.discardAll[nm] = (counts.discardAll[nm] || 0) + 1;
+      if (!isSpentInstance(state, id)) counts.discardUsable[nm] = (counts.discardUsable[nm] || 0) + 1;
     });
-    var handCount = {}; // 自分の手札にある全インスタンス（使用済み含む）
-    var eligibleCount = {}; // 自分の手札のうち宣言に使えるインスタンス
     pl.hand.forEach(function (id) {
       var nm = state.cards[id];
-      handCount[nm] = (handCount[nm] || 0) + 1;
-      if (!isSpentInstance(state, id)) eligibleCount[nm] = (eligibleCount[nm] || 0) + 1;
+      counts.handAll[nm] = (counts.handAll[nm] || 0) + 1;
+      if (!isSpentInstance(state, id)) counts.handEligible[nm] = (counts.handEligible[nm] || 0) + 1;
     });
     // リシャッフルで捨て札を戻せるか（未使用の延長戦による追加リシャッフルも含む）
     var reshufflePossible = !state.reshuffled || state.extraReshuffleAvailable ||
       pl.specials.some(function (s) { return !s.used && s.id === 'enchosen'; });
     var recoveryPossible = reshufflePossible ||
-      hasRecoverAccess(state, p, membership, discardCount, handCount);
-    // 選択ドローで直接拾えるのは捨て札の一番上の1枚だけ
-    var topDiscardName = state.discardPile.length > 0
-      ? state.cards[state.discardPile[state.discardPile.length - 1]] : null;
+      hasRecoverAccess(state, p, counts);
     // コピー機：手札にある同名カードを複製できる（未使用の場合）
     var hasCopyMachine = pl.specials.some(function (s) {
       if (s.used) return false;
@@ -1721,22 +1861,29 @@
         var shortfall = 0, hard = false;
         breakdown = [];
         Object.keys(need).forEach(function (nm) {
-          var total = (membership[nm] || 0) >= 2 ? 3 : 2;
-          var unknownZone = total - (discardCount[nm] || 0) - (handCount[nm] || 0);
-          if (unknownZone < 0) unknownZone = 0;
-          var fromDiscard = recoveryPossible ? (discardCount[nm] || 0)
-            : (state.config.choiceDraw && topDiscardName === nm
-              ? Math.min(1, discardCount[nm] || 0) : 0);
-          var copyBonus = (hasCopyMachine && (eligibleCount[nm] || 0) > 0) ? 1 : 0;
-          var obtainable = unknownZone + fromDiscard + copyBonus;
+          // 所在不明ゾーン（山札＋相手の手札）のうち使用可能な分だけを数える。
+          // 消費済みインスタンスは、どのゾーンにあっても算入しない（R-05）。
+          var handSpent = (counts.handAll[nm] || 0) - (counts.handEligible[nm] || 0);
+          var discardSpent = (counts.discardAll[nm] || 0) - (counts.discardUsable[nm] || 0);
+          var unknownAll = (counts.total[nm] || 0) - (counts.handAll[nm] || 0) - (counts.discardAll[nm] || 0);
+          var spentUnknown = (counts.spent[nm] || 0) - handSpent - discardSpent;
+          var usableUnknown = Math.max(0, unknownAll - spentUnknown);
+          // 捨て札から取れる分：回収・リシャッフル手段がある場合は使用可能な
+          // 捨て札の全数。選択ドローONの場合は、繰り返し拾って掘り進められる
+          // ため、一番上でなくても完成不可にはしない（R-05）。選択ドローOFFで
+          // 回収手段も無い場合は捨て札からは取れない。
+          var fromDiscard = (recoveryPossible || state.config.choiceDraw)
+            ? (counts.discardUsable[nm] || 0) : 0;
+          var copyBonus = (hasCopyMachine && (counts.handEligible[nm] || 0) > 0) ? 1 : 0;
+          var obtainable = usableUnknown + fromDiscard + copyBonus;
           if (obtainable < need[nm]) shortfall += need[nm] - obtainable;
-          else if (unknownZone + copyBonus < need[nm]) hard = true;
+          else if (usableUnknown + copyBonus < need[nm]) hard = true;
           breakdown.push({
             name: nm,
             need: need[nm],
-            unknown: unknownZone,
-            discard: discardCount[nm] || 0,
-            inHand: eligibleCount[nm] || 0
+            unknown: usableUnknown,
+            discard: counts.discardUsable[nm] || 0,
+            inHand: counts.handEligible[nm] || 0
           });
         });
         if (shortfall > 0) {
@@ -1880,6 +2027,7 @@
     roundsFor: roundsFor,
     createMatch: createMatch,
     createMatchForTest: createMatchForTest,
+    startMatch: startMatch,
     nextRound: nextRound,
     applyAction: applyAction,
     patternStatus: patternStatus,
@@ -1887,6 +2035,10 @@
     listLegalDeclarations: listLegalDeclarations,
     cardEffectFor: cardEffectFor,
     specialUsable: specialUsable,
+    specialCandidateUsable: specialCandidateUsable,
+    validateSingleSelection: validateSingleSelection,
+    cancelError: cancelError,
+    isCancelError: isCancelError,
     barrierActive: barrierActive,
     isRuleViolation: isRuleViolation,
     isSpentInstance: isSpentInstance,

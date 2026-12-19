@@ -91,6 +91,7 @@ console.log('=== R-01 spent instances are round-wide ===');
 (function () {
   // 効果使用済みカードを相手が取得しても、効果の再発動も完成宣言もできない
   var st = freshMatch({ seed: 211 });
+  game.startMatch(st);
   var me = st.current, opp = 1 - me;
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   var jagaimo = giveCard(st, me, 'じゃがいも');
@@ -122,6 +123,7 @@ console.log('=== R-01 spent instances are round-wide ===');
 
   // 完成使用済みの共有カード（ご飯）を相手が別パターン（カレーライス）に使えない
   var st2 = freshMatch({ seed: 212 });
+  game.startMatch(st2);
   var me2 = st2.current, opp2 = 1 - me2;
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   ['ご飯', '味噌汁', '焼き魚'].forEach(function (nm) { giveCard(st2, me2, nm); });
@@ -178,6 +180,7 @@ console.log('=== R-02 rounding ===');
 console.log('=== R-03 action atomicity ===');
 (function () {
   var st = freshMatch({ seed: 216 });
+  game.startMatch(st);
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   var me = st.current;
   var gohan = giveCard(st, me, 'ご飯'); // 中ドロー（2枚引いて1枚捨てる）
@@ -209,6 +212,8 @@ console.log('=== R-03 action atomicity ===');
 })();
 
 // ===== R-04：スペシャル確定の状態遷移（setup フェイズ） =====
+// 開始順序は Q-22 で「デッキ決定→スペシャル選択・確定→初期手札配布→対戦開始」に
+// 分離された（M1.3）：createMatch は setup まで、startMatch で確定・配札する。
 console.log('=== R-04 specials setup phase ===');
 (function () {
   var stS = game.createMatch({ mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 217 });
@@ -225,7 +230,7 @@ console.log('=== R-04 specials setup phase ===');
   expectRuleError(function () {
     game.chooseSpecials(st, 0, ['kekkai', 'kekkai', 'higasa', 'tatsumaki', 'nozoki']);
   }, 'R-04: invalid choice in setup should be rejected');
-  game.applyAction(st, { type: 'draw', choice: 'deck' }); // setup が閉じる
+  game.startMatch(st); // スペシャル確定・配札（setup が閉じる）
   expectRuleError(function () {
     game.chooseSpecials(st, 1, ['kekkai', 'hayaoki', 'higasa', 'tatsumaki', 'nozoki']);
   }, 'R-04: choosing specials after the game started must be rejected');
@@ -240,6 +245,7 @@ console.log('=== R-05 availability with recovery/substitute means ===');
       0: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki'],
       1: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki']
     });
+    game.startMatch(st);
     var me = st.current;
     giveCard(st, me, '傘'); // 雨の日（雨＋傘）の傘だけ持っている状態
     moveAllInstancesToDiscard(st, '鉛筆');   // 回収系カードを全て捨て札へ（所在を確定させる）
@@ -268,6 +274,8 @@ console.log('=== R-05 availability with recovery/substitute means ===');
 })();
 
 // ===== R-06：保険証は手札14枚では回収できない =====
+// M1.3で Q-20 が確定：回収機会は次の自分のターン開始時の1回のみで、
+// 上限で回収できなかった場合は再試行せず終了する（旧・再試行仕様から変更）。
 console.log('=== R-06 insurance at full hand ===');
 (function () {
   var st = freshMatch({ seed: 219 });
@@ -275,6 +283,7 @@ console.log('=== R-06 insurance at full hand ===');
     0: ['tatsumaki', 'higasa', 'nozoki', 'mushimegane', 'hayaoki'],
     1: ['hokensho', 'higasa', 'nozoki', 'mushimegane', 'hayaoki']
   });
+  game.startMatch(st);
   passTurn(st); // P0
   game.applyAction(st, { type: 'draw', choice: 'deck' }); // P1
   game.applyAction(st, { type: 'special', specialId: 'hokensho' });
@@ -290,12 +299,14 @@ console.log('=== R-06 insurance at full hand ===');
   check(st.players[1].hand.indexOf(victim) < 0,
     'R-06: insurance must not return the card while the hand is at the limit (14)');
   check(st.discardPile.indexOf(victim) >= 0, 'R-06: unrecovered card should stay in the discard pile');
-  // 手札に空きができれば、次のターン開始時に回収される
+  // Q-20：手札に空きができても再試行しない。記録は消費され、カードは戻らない
   game.applyAction(st, { type: 'endTurn', discards: st.players[1].hand.slice(0, 3) });
   passTurn(st); // P0
   game.applyAction(st, { type: 'draw', choice: 'deck' }); // P1 のターン開始
-  check(st.players[1].hand.indexOf(victim) >= 0,
-    'R-06: insurance should return the card at a later turn start once the hand has room');
+  check(st.players[1].hand.indexOf(victim) < 0,
+    'Q-20: insurance must not retry the recovery at a later turn start');
+  check(st.discardPile.indexOf(victim) >= 0, 'Q-20: unrecovered card should stay in the discard pile');
+  check(!st.players[1].flags.insuranceCard, 'Q-20: insurance record should be consumed');
 })();
 
 // ===== R-07：物まね芸人は条件不成立なら消費されず、別のスペシャルは使える =====
@@ -306,6 +317,7 @@ console.log('=== R-07 mimic rejection ===');
     0: ['kishikaisei', 'higasa', 'nozoki', 'mushimegane', 'hayaoki'],
     1: ['mimic', 'higasa', 'nozoki', 'mushimegane', 'hayaoki']
   });
+  game.startMatch(st);
   st.scores = [0, 500]; // P0 が負けている → 起死回生が使える
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   game.applyAction(st, { type: 'special', specialId: 'kishikaisei' });
@@ -329,6 +341,7 @@ console.log('=== R-08 shokanjin top-10 gate ===');
     0: ['shokanjin', 'higasa', 'nozoki', 'mushimegane', 'hayaoki'],
     1: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki']
   });
+  game.startMatch(st);
   var me = st.current;
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   var gohan = giveCard(st, me, 'ご飯');
@@ -362,6 +375,7 @@ console.log('=== R-08 shokanjin top-10 gate ===');
 console.log('=== R-10 listLegalDeclarations guards ===');
 (function () {
   var st = freshMatch({ seed: 222 });
+  game.startMatch(st);
   var me = st.current, opp = 1 - me;
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   ['ご飯', '味噌汁', '焼き魚'].forEach(function (nm) { giveCard(st, me, nm); });
@@ -378,6 +392,7 @@ console.log('=== R-10 listLegalDeclarations guards ===');
 
   // ラウンド終了後はどちらのプレイヤーにも候補を返さない
   var st2 = freshMatch({ seed: 223 });
+  game.startMatch(st2);
   var decide = cpu.makeDecide(st2, ['normal', 'normal']);
   var guard = 0;
   while (st2.phase !== 'roundEnd' && guard++ < 5000) cpu.takeTurn(st2, ['normal', 'normal'], decide);

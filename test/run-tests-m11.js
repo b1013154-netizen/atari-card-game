@@ -53,8 +53,11 @@ function setHandSize(state, p, n) {
   while (hand.length < n) hand.push(state.deck.pop());
 }
 function freshMatch(extra) {
-  return game.createMatch(Object.assign(
+  // M1.3：開始順序の分離（Q-22）に追随し、対戦開始まで進めた状態を返す
+  var st = game.createMatch(Object.assign(
     { mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 42 }, extra || {}));
+  game.startMatch(st);
+  return st;
 }
 
 // ===== H-03：スペシャル配布の検証 =====
@@ -214,6 +217,7 @@ console.log('=== H-01 discardOpponentRandom x2 ===');
 (function () {
   function disruptionRun(seed, targetCount) {
     var st = game.createMatch({ mode: 'advanced', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: seed });
+    game.startMatch(st);
     game.applyAction(st, { type: 'draw', choice: 'deck' });
     var actor = st.current;
     var target = 1 - actor;
@@ -248,6 +252,7 @@ console.log('=== H-08 barrier vs blockSpecialOpponent ===');
       0: ['kekkai', 'hayaoki', 'higasa', 'tatsumaki', 'nozoki'],
       1: ['jutai', 'yoroi', 'migawari', 'kagitsuki', 'hokensho']
     });
+    game.startMatch(st);
     return st;
   }
   // 結界あり：渋滞は不発（使用自体は消費される）
@@ -297,6 +302,7 @@ console.log('=== L-02 rng seeds / determinism ===');
   // 同一シード・同一条件のマッチ生成は同一結果
   function fingerprint(seed) {
     var st = game.createMatch({ mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: seed });
+    game.startMatch(st);
     return JSON.stringify({
       deck: st.deck,
       h0: st.players[0].hand, h1: st.players[1].hand,
@@ -311,6 +317,7 @@ console.log('=== L-02 rng seeds / determinism ===');
 console.log('=== L-01 cards reset on round start ===');
 (function () {
   var st = game.createMatchForTest({ mode: 'simple', choiceDraw: true, deckId: 'deck1', seed: 31, rounds: 2 });
+  game.startMatch(st);
   var decide = cpu.makeDecide(st, ['normal', 'normal']);
   var guard = 0;
   while (st.phase !== 'roundEnd' && guard++ < 5000) cpu.takeTurn(st, ['normal', 'normal'], decide);
@@ -350,6 +357,7 @@ console.log('=== M-06 rule violation vs program error ===');
       0: ['pointcard', 'higasa', 'tatsumaki', 'nozoki', 'mushimegane'],
       1: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki']
     });
+    game.startMatch(stP);
     var propagated = null;
     try {
       cpu.takeTurn(stP, ['normal', 'normal'], cpu.makeDecide(stP, ['normal', 'normal']));
@@ -371,6 +379,7 @@ console.log('=== M-06 rule violation vs program error ===');
       0: ['pointcard', 'higasa', 'tatsumaki', 'nozoki', 'mushimegane'],
       1: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki']
     });
+    game.startMatch(stR);
     var currentBefore = stR.current;
     cpu.takeTurn(stR, ['normal', 'normal'], cpu.makeDecide(stR, ['normal', 'normal']));
     check(stR.current !== currentBefore || stR.phase === 'roundEnd' || stR.phase === 'matchEnd',

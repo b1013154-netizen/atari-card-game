@@ -48,8 +48,11 @@ function setHandSize(state, p, n) {
   while (hand.length < n) hand.push(state.deck.pop());
 }
 function freshMatch(extra) {
-  return game.createMatch(Object.assign(
+  // M1.3：開始順序の分離（Q-22）に追随し、対戦開始まで進めた状態を返す
+  var st = game.createMatch(Object.assign(
     { mode: 'advanced', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 42 }, extra || {}));
+  game.startMatch(st);
+  return st;
 }
 function passTurn(state) {
   game.applyAction(state, { type: 'draw', choice: 'deck' });
@@ -126,6 +129,7 @@ console.log('=== hand limit ===');
     0: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko'],
     1: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko']
   });
+  game.startMatch(st3);
   game.applyAction(st3, { type: 'draw', choice: 'deck' });
   var p3 = st3.current;
   setHandSize(st3, p3, 13);
@@ -169,6 +173,7 @@ console.log('=== declarations ===');
 
   // 3つの異なるパターンを完成させると、その場でラウンドが終わる（上がり）
   var st2 = game.createMatchForTest({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 62, rounds: 2 });
+  game.startMatch(st2);
   var me = st2.current;
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   ['ご飯', '味噌汁', '焼き魚'].forEach(function (nm) { giveCard(st2, me, nm); });
@@ -295,6 +300,7 @@ console.log('=== card reuse (H-02) ===');
 console.log('=== mode differences ===');
 (function () {
   var stS = game.createMatch({ mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 81 });
+  game.startMatch(stS);
   game.applyAction(stS, { type: 'draw', choice: 'deck' });
   var neko = giveCard(stS, stS.current, '猫'); // シンプル版では効果なし
   expectRuleError(function () {
@@ -308,6 +314,7 @@ console.log('=== mode differences ===');
 
   // シンプル版の妨害・強は「ランダム1枚」に置き換わる
   var stS2 = game.createMatch({ mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 82 });
+  game.startMatch(stS2);
   game.applyAction(stS2, { type: 'draw', choice: 'deck' });
   var actor = stS2.current, target = 1 - actor;
   var kusa = giveCard(stS2, actor, '草');
@@ -325,6 +332,7 @@ console.log('=== specials usage ===');
     0: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko'],
     1: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko']
   });
+  game.startMatch(st);
   var me = st.current;
   game.applyAction(st, { type: 'draw', choice: 'deck' });
   game.applyAction(st, { type: 'special', specialId: 'okawari' });
@@ -457,6 +465,7 @@ console.log('=== deck exhaustion ===');
 
   // 2回目は流れになる
   var st2 = game.createMatchForTest({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 112, rounds: 2 });
+  game.startMatch(st2);
   st2.reshuffled = true;
   st2.discardPile.push.apply(st2.discardPile, st2.deck);
   st2.deck = [];
@@ -549,8 +558,8 @@ console.log('=== draw rules ===');
   expectRuleError(function () {
     game.applyAction(st2, { type: 'draw', choice: 'mixed' });
   }, 'draw: choice draw must be rejected when only 1 card is drawn');
-  // R-04：マッチ開始直後は setup フェイズ。拒否されたドローでは遷移しない
-  check(st2.phase === 'setup', 'draw: rejected choice draw should not change the phase');
+  // 拒否されたドローではフェイズは遷移しない（M1.3：freshMatch は対戦開始済み）
+  check(st2.phase === 'draw', 'draw: rejected choice draw should not change the phase');
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   check(st2.players[cur2].hand.length === 8, 'draw: reduced draw should give exactly 1 card');
 
@@ -801,7 +810,9 @@ console.log('=== pattern availability ===');
     'availability: missing card only in discard should be hard, got ' + statusOf(st2, me2, 'teeth').availability);
 
   // 完成不可：リシャッフル済み＋回収手段も尽きていて、不足カードが捨て札にしかない
-  var st3 = freshMatch({ seed: 183 });
+  // （M1.3 R-05：選択ドローONでは捨て札を掘り進められるため完成不可にならない。
+  //   ここでは「回収手段が一切ない」条件をそろえるため選択ドローOFFで検証する）
+  var st3 = freshMatch({ seed: 183, choiceDraw: false });
   game.setSpecials(st3, {
     0: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki'],
     1: ['higasa', 'tatsumaki', 'nozoki', 'mushimegane', 'hayaoki']

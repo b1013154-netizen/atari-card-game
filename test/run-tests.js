@@ -62,6 +62,7 @@ function checkInvariants(state, label) {
 function playMatch(config, levels, opts) {
   opts = opts || {};
   var state = game.createMatch(config);
+  game.startMatch(state); // M1.3：開始順序の分離（Q-22）に追随
   var decide = cpu.makeDecide(state, levels);
   check(state.deck.length + state.players[0].hand.length + state.players[1].hand.length === 127,
     'deck1 total at start should be 127, got ' + (state.deck.length + 14));
