@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>あがりカードゲーム</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="app-header">
+  <h1>あがりカードゲーム</h1>
+  <p class="tagline">パターンを3つ完成させて上がろう。数ラウンドの合計点で勝敗が決まります。</p>
+</header>
+
+<!-- ===== 対戦設定 ===== -->
+<section id="screen-setup" class="screen">
+  <h2>対戦設定</h2>
+  <form id="setup-form" class="setup-form">
+    <div class="field">
+      <label for="opt-deck">デッキ</label>
+      <select id="opt-deck" name="deck"></select>
+      <p class="hint">ランダムは対戦ごとに自動で決まります（同じデッキが3連続したら次は外れます）。</p>
+    </div>
+    <div class="field">
+      <span class="field-label">モード</span>
+      <label class="radio"><input type="radio" name="mode" value="simple" checked> シンプル版（軽いカード効果だけ・スペシャルはランダム配布・得点は一覧表示）</label>
+      <label class="radio"><input type="radio" name="mode" value="advanced"> 上級版（カード効果は全種・スペシャルは自選・得点はパターンごと表示）</label>
+    </div>
+    <div class="field">
+      <span class="field-label">CPUの強さ</span>
+      <label class="radio"><input type="radio" name="cpu" value="weak"> 弱い</label>
+      <label class="radio"><input type="radio" name="cpu" value="normal" checked> 普通</label>
+      <label class="radio"><input type="radio" name="cpu" value="strong"> 強い</label>
+    </div>
+    <div class="field">
+      <span class="field-label">試合長</span>
+      <label class="radio"><input type="radio" name="length" value="quick"> クイック（シンプル版・通常デッキのみ）</label>
+      <label class="radio"><input type="radio" name="length" value="short"> 短め</label>
+      <label class="radio"><input type="radio" name="length" value="standard" checked> 標準</label>
+      <p class="hint" id="length-note"></p>
+    </div>
+    <div class="field">
+      <label class="check"><input type="checkbox" id="opt-choice-draw" checked> 選択ドローを使う（ドロー時に「山札」か「捨て札の一番上＋山札」かを選べます）</label>
+    </div>
+    <p id="setup-error" class="error" hidden></p>
+    <button type="submit" class="primary big">対戦をはじめる</button>
+  </form>
+</section>
+
+<!-- ===== 上級版：スペシャル自選 ===== -->
+<section id="screen-specials" class="screen" hidden>
+  <h2>スペシャルを選んでください（5枚）</h2>
+  <p>上級版では、対戦中に各1回だけ使えるスペシャルを自分で選べます。<span id="special-count"></span></p>
+  <div id="special-pool" class="special-pool"></div>
+  <div class="row">
+    <button id="special-random" type="button">ランダムで選ぶ</button>
+    <button id="special-confirm" type="button" class="primary">この5枚で開始</button>
+    <button id="special-back" type="button">設定に戻る</button>
+  </div>
+  <p id="special-error" class="error" hidden></p>
+</section>
+
+<!-- ===== 対戦画面 ===== -->
+<section id="screen-game" class="screen game-screen" hidden>
+  <div class="game-layout">
+    <div class="game-main">
+      <div class="match-bar" id="match-bar"></div>
+
+      <div class="zone opponent-zone">
+        <div class="zone-head"><span class="zone-title">CPU</span><span id="opp-status" class="zone-status"></span></div>
+        <div id="opp-hand" class="card-row backs"></div>
+        <div class="sub-row"><span>完成パターン：</span><span id="opp-completed"></span></div>
+        <div class="sub-row"><span>スペシャル：</span><span id="opp-specials"></span></div>
+      </div>
+
+      <div class="zone center-zone">
+        <div class="pile">
+          <div class="pile-label">山札</div>
+          <div class="pile-count" id="deck-count"></div>
+        </div>
+        <div class="pile">
+          <div class="pile-label">捨て札の一番上</div>
+          <div id="discard-top"></div>
+        </div>
+        <div class="turn-banner" id="turn-banner"></div>
+      </div>
+
+      <div class="zone player-zone">
+        <div class="zone-head"><span class="zone-title">あなた</span><span id="my-status" class="zone-status"></span></div>
+        <div class="sub-row"><span>完成パターン：</span><span id="my-completed"></span></div>
+        <div class="sub-row specials-row"><span>スペシャル専用枠：</span><span id="my-specials"></span></div>
+        <div id="my-hand" class="card-row"></div>
+        <div id="action-bar" class="action-bar"></div>
+        <div id="declare-bar" class="declare-bar"></div>
+      </div>
+    </div>
+
+    <aside class="game-side">
+      <div class="panel">
+        <h3>パターンの進み具合</h3>
+        <div id="progress-panel"></div>
+      </div>
+      <div class="panel log-panel">
+        <h3>対戦ログ</h3>
+        <div id="game-log" class="game-log"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+
+<!-- ===== モーダル（選択・結果表示） ===== -->
+<div id="modal-backdrop" class="modal-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div id="modal-actions" class="modal-actions"></div>
+  </div>
+</div>
+
+<script src="../src/engine/rng.js"></script>
+<script src="../src/data/deck1.js"></script>
+<script src="../src/data/deck2.js"></script>
+<script src="../src/data/deck3.js"></script>
+<script src="../src/data/deck4.js"></script>
+<script src="../src/data/deck5.js"></script>
+<script src="../src/data/deck6.js"></script>
+<script src="../src/data/specials.js"></script>
+<script src="../src/engine/game.js"></script>
+<script src="../src/engine/cpu.js"></script>
+<script src="ui-core.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>

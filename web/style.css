@@ -1,0 +1,149 @@
+/* あがりカードゲーム 画面スタイル */
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background: #20303c;
+  color: #f2f0e9;
+}
+.app-header { padding: 14px 20px 4px; }
+.app-header h1 { margin: 0; font-size: 22px; }
+.tagline { margin: 4px 0 0; color: #b9c6cf; font-size: 13px; }
+.screen { padding: 12px 20px 28px; }
+.screen h2 { font-size: 18px; }
+
+/* ===== 設定画面 ===== */
+.setup-form { max-width: 640px; background: #2b414f; border-radius: 10px; padding: 16px 18px; }
+.field { margin-bottom: 16px; }
+.field label, .field .field-label { display: block; margin: 4px 0; font-size: 14px; }
+.field > label:first-child, .field-label { font-weight: bold; margin-bottom: 6px; }
+.field select { font-size: 15px; padding: 5px 8px; border-radius: 6px; }
+.radio, .check { font-weight: normal !important; cursor: pointer; }
+.hint { color: #b9c6cf; font-size: 12px; margin: 4px 0 0; }
+.error { color: #ffb3a3; font-size: 14px; }
+button {
+  font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px;
+  border: 1px solid #6d8595; background: #385263; color: #f2f0e9; cursor: pointer;
+}
+button:hover:not(:disabled) { background: #446478; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: #b96a1e; border-color: #d98d3a; }
+button.primary:hover:not(:disabled) { background: #cf7d2a; }
+button.big { font-size: 16px; padding: 10px 22px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+
+/* ===== スペシャル自選 ===== */
+.special-pool { display: flex; flex-wrap: wrap; gap: 8px; max-width: 900px; }
+.special-pick {
+  display: flex; align-items: center; gap: 6px; background: #2b414f;
+  border: 1px solid #4d687a; border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 13px;
+}
+.special-pick input { margin: 0; }
+.special-pick .sp-desc { color: #b9c6cf; font-size: 11px; }
+
+/* ===== 対戦画面レイアウト ===== */
+.game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start; }
+@media (max-width: 980px) { .game-layout { grid-template-columns: 1fr; } }
+.game-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.match-bar {
+  background: #2b414f; border-radius: 8px; padding: 8px 12px; font-size: 14px;
+  display: flex; gap: 16px; flex-wrap: wrap;
+}
+.zone { background: #2b414f; border-radius: 10px; padding: 10px 12px; }
+.zone-head { display: flex; gap: 12px; align-items: baseline; margin-bottom: 6px; }
+.zone-title { font-weight: bold; font-size: 15px; }
+.zone-status { color: #ffd98a; font-size: 13px; }
+.sub-row { font-size: 13px; color: #cfd9df; margin: 4px 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.center-zone { display: flex; gap: 22px; align-items: center; }
+.pile { text-align: center; }
+.pile-label { font-size: 12px; color: #b9c6cf; margin-bottom: 4px; }
+.pile-count { font-size: 20px; font-weight: bold; background: #1b2831; border-radius: 8px; padding: 10px 14px; }
+.turn-banner { font-size: 15px; font-weight: bold; color: #ffd98a; }
+
+/* ===== カード（プレースホルダ表示） ===== */
+.card-row { display: flex; flex-wrap: wrap; gap: 7px; min-height: 86px; }
+.card {
+  width: 74px; border-radius: 8px; overflow: hidden; background: #f5efdd;
+  color: #26313a; border: 2px solid #8a7f63; display: flex; flex-direction: column;
+  font-size: 12px; user-select: none;
+}
+.card .card-art {
+  height: 44px; display: flex; align-items: center; justify-content: center;
+  background: var(--art, #ccc); overflow: hidden;
+}
+.card .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .card-art .art-initial { font-size: 20px; font-weight: bold; color: rgba(255,255,255,0.85); }
+.card .card-name { padding: 3px 4px; text-align: center; line-height: 1.25; word-break: break-all; }
+.card.back { background: #54687a; border-color: #374958; height: 86px; align-items: center; justify-content: center; color: #cfe0ec; }
+.card.clickable { cursor: pointer; }
+.card.clickable:hover { outline: 3px solid #ffd98a; }
+.card.selected { outline: 3px solid #ff9d45; }
+.card.spent { opacity: 0.45; }
+.card .card-note { font-size: 10px; color: #a33; text-align: center; }
+.mini-card {
+  display: inline-block; background: #f5efdd; color: #26313a; border-radius: 5px;
+  padding: 2px 7px; font-size: 12px; border: 1px solid #8a7f63;
+}
+.mini-card.none { background: transparent; color: #b9c6cf; border-style: dashed; }
+
+/* ===== スペシャル枠 ===== */
+.special-chip {
+  display: inline-flex; flex-direction: column; gap: 1px; background: #4a3566; color: #f2e9ff;
+  border: 1px solid #7d5ba6; border-radius: 8px; padding: 5px 10px; font-size: 13px;
+}
+.special-chip small { color: #cdbcf0; font-size: 11px; }
+.special-chip.usable { cursor: pointer; }
+.special-chip.usable:hover { outline: 3px solid #ffd98a; }
+.special-chip.used { opacity: 0.4; }
+.special-chip.plain { cursor: default; }
+
+/* ===== アクションバー ===== */
+.action-bar, .declare-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 10px; align-items: center; }
+.declare-bar:empty { margin-top: 0; }
+.declare-btn { background: #2e6b46; border-color: #3f9161; }
+.declare-btn:hover:not(:disabled) { background: #378154; }
+.bar-label { font-size: 13px; color: #b9c6cf; }
+.notice { font-size: 13px; color: #ffd98a; }
+
+/* ===== サイドパネル ===== */
+.panel { background: #2b414f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
+.panel h3 { margin: 0 0 8px; font-size: 14px; }
+.pattern-row { border-top: 1px solid #3c5568; padding: 7px 0; font-size: 13px; }
+.pattern-row:first-of-type { border-top: none; }
+.pattern-row .p-head { display: flex; justify-content: space-between; gap: 8px; }
+.pattern-row .p-name { font-weight: bold; }
+.pattern-row .p-score { color: #ffd98a; white-space: nowrap; }
+.pattern-row .p-cards { color: #cfd9df; font-size: 12px; margin-top: 2px; }
+.pattern-row .p-missing { color: #ffb3a3; }
+.pattern-row .p-have { color: #9fd6a8; }
+.badge { display: inline-block; font-size: 11px; border-radius: 9px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
+.badge.completable { background: #2e6b46; }
+.badge.hard { background: #8a6d1e; }
+.badge.impossible { background: #6e2f2f; }
+.badge.completed { background: #31597e; }
+.breakdown { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; color: #cfd9df; }
+.breakdown th, .breakdown td { border: 1px solid #3c5568; padding: 2px 5px; text-align: center; }
+.breakdown th { background: #243845; font-weight: normal; }
+.game-log {
+  height: 260px; overflow-y: auto; font-size: 12px; line-height: 1.55;
+  background: #1b2831; border-radius: 6px; padding: 8px 10px; white-space: pre-wrap;
+}
+.game-log .log-auto { color: #ffd98a; }
+.game-log .log-head { color: #9fc3dd; font-weight: bold; }
+
+/* ===== モーダル ===== */
+.modal-backdrop {
+  position: fixed; inset: 0; background: rgba(10, 16, 20, 0.72);
+  display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+}
+.modal {
+  background: #2b414f; border-radius: 12px; padding: 18px 20px; max-width: 640px; width: 100%;
+  max-height: 88vh; overflow-y: auto; box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+}
+.modal h3 { margin: 0 0 10px; font-size: 16px; }
+.modal-actions { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
+.modal .card-row { margin-top: 8px; }
+.score-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
+.score-table th, .score-table td { border: 1px solid #3c5568; padding: 5px 8px; text-align: left; }
+.score-table th { background: #243845; }
+.result-big { font-size: 20px; font-weight: bold; margin: 6px 0; }
