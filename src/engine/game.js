@@ -542,7 +542,11 @@
     if (barrierActive(state, target)) return 'barrier';
     var canStandIn = isRandomDiscard && !!pl.flags.standIn;
     if (canStandIn && pl.shields.length > 0) {
-      var choice = ask(state, decide, target, { kind: 'chooseDefense', options: ['standin', 'shield'] });
+      // 受け方の選択も単一選択の共通検証を通す（F-05）：候補外の値が返っても
+      // シールドが暗黙に自動消費されることはない（不正なら例外→巻き戻し）。
+      var choice = validateSingleSelection(
+        ask(state, decide, target, { kind: 'chooseDefense', options: ['standin', 'shield'] }),
+        ['standin', 'shield']);
       if (choice === 'standin') {
         pl.flags.standIn = false;
         return 'standin';
@@ -677,8 +681,10 @@
         var cnt = Math.min(effect.discard, pl.hand.length);
         if (cnt > 0) {
           // 検証を通してから捨てる（不正な選択では1枚も捨てない。H-05）
+          // 引いたカード（新たに獲得した情報）を見てから捨てる選択になるため、
+          // この選択は開示を伴う（F-02／Q-21）。開示後のキャンセルは不可。
           var ids = validateSelection(
-            ask(state, decide, actor, { kind: 'discardFromHand', count: cnt }),
+            ask(state, decide, actor, { kind: 'discardFromHand', count: cnt, discloses: true }),
             pl.hand, cnt);
           ids.forEach(function (id) { moveHandToDiscard(state, actor, id); });
         }
@@ -687,8 +693,10 @@
       case 'drawReturnBottom': {
         drawCards(state, actor, effect.draw);
         if (pl.hand.length > 0) {
+          // 引いたカード（新たに獲得した情報）を見てから戻すカードを選ぶため、
+          // この選択は開示を伴う（F-02／Q-21）。開示後のキャンセルは不可。
           var back = validateSingleSelection(
-            ask(state, decide, actor, { kind: 'returnToBottom', count: effect.back }),
+            ask(state, decide, actor, { kind: 'returnToBottom', count: effect.back, discloses: true }),
             pl.hand);
           pl.hand.splice(pl.hand.indexOf(back), 1);
           state.deck.unshift(back);
@@ -769,8 +777,10 @@
       case 'searchAny': {
         var names = distinctDeckNames(state);
         if (names.length === 0) break;
+        // 候補は山札の内容（存在するカード名の一覧）から作られ、その一覧自体が
+        // 新たな情報になるため、この選択は開示を伴う（F-02／Q-21）
         var want = validateSingleSelection(
-          ask(state, decide, actor, { kind: 'searchPick', candidates: names }),
+          ask(state, decide, actor, { kind: 'searchPick', candidates: names, discloses: true }),
           names);
         var inst = findInDeck(state, want);
         if (inst) {
@@ -811,6 +821,9 @@
         var topT = topCards(state, effect.n);
         var inTop = {};
         topT.forEach(function (id) {
+          // 候補の生成も物理カードで見る（F-04）：消費済みの実物しかない
+          // カード名は候補に入れない（取っても宣言に使えないため）
+          if (isSpentInstance(state, id)) return;
           if (missingT.indexOf(state.cards[id]) >= 0) inTop[state.cards[id]] = true;
         });
         var namesT = Object.keys(inTop);
@@ -821,7 +834,8 @@
           namesT);
         var instT = null;
         for (var ti = topT.length - 1; ti >= 0; ti--) {
-          if (state.cards[topT[ti]] === wantT) { instT = topT[ti]; break; }
+          // 取得対象も消費済みでない実物に限る（F-04）
+          if (state.cards[topT[ti]] === wantT && !isSpentInstance(state, topT[ti])) { instT = topT[ti]; break; }
         }
         if (instT) {
           removeFromDeck(state, instT);
@@ -846,8 +860,9 @@
       case 'reserveTop': {
         var names3 = distinctDeckNames(state);
         if (names3.length === 0) break;
+        // searchAny と同様、候補が山札の内容から作られるため開示を伴う（F-02／Q-21）
         var want3 = validateSingleSelection(
-          ask(state, decide, actor, { kind: 'searchPick', candidates: names3 }),
+          ask(state, decide, actor, { kind: 'searchPick', candidates: names3, discloses: true }),
           names3);
         var inst3 = findInDeck(state, want3);
         if (inst3) { removeFromDeck(state, inst3); state.deck.push(inst3); }
@@ -1581,8 +1596,10 @@
         var missingTop = missingComponentNames(state, p, true);
         if (missingTop.length === 0) return false;
         if (stage !== 'final') return true;
+        // 確定判定はカード名だけでなく物理カードで見る（F-04）：
+        // 上10枚に対象名のカードがあっても、その実物が消費済みなら使えない。
         return topCards(state, effect.n || 10).some(function (id) {
-          return missingTop.indexOf(state.cards[id]) >= 0;
+          return missingTop.indexOf(state.cards[id]) >= 0 && !isSpentInstance(state, id);
         });
       }
       case 'searchAnimal': {
@@ -1775,9 +1792,13 @@
     }
     for (var j = 0; j < recoverNames.length; j++) {
       var nm = recoverNames[j];
-      // 使用可能なコピーが所在不明ゾーンに残っている可能性
+      // 使用可能なコピーが所在不明ゾーンに残っている可能性。
+      // 集計は patternStatus と共通（使用可能な分だけを数える）：
+      // 使用可能総数 − 自分の手札の使用可能分 − 捨て札の使用可能分。
+      // 消費済み総数と手札・捨て札の全数を別々に引くと、捨て札にある
+      // 消費済みカードを二重に差し引いてしまう（F-03）。
       var usableUnknown = (counts.total[nm] || 0) - (counts.spent[nm] || 0) -
-        (counts.handAll[nm] || 0) - (counts.discardAll[nm] || 0);
+        (counts.handEligible[nm] || 0) - (counts.discardUsable[nm] || 0);
       if (usableUnknown > 0) return true;
     }
     return false;

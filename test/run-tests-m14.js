@@ -161,10 +161,13 @@ console.log('=== M1.3-3 cancel after disclosure is rejected ===');
     'M1.3-3: the taken card should come from the disclosed top 5');
 
   // 対照：開示を伴わない選択でのキャンセルは従来通り可（巻き戻して例外が伝播）
+  // 例は交換系（桜：捨ててから引く。選択の時点では新たな情報を得ていない）。
+  // 中ドロー（ご飯）の discardFromHand は、引いたカードを見てから捨てるため
+  // F-02 で開示を伴う選択に変わった（そちらは M1.4 系テストで検証する）。
   var st2 = startedMatch({ seed: 304 });
   var me2 = st2.current;
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
-  var gohan = giveCard(st2, me2, 'ご飯'); // 中ドロー（discardFromHand は公開情報のみ）
+  var sakura = giveCard(st2, me2, '桜'); // 交換系（discardFromHand は公開情報のみ）
   var before2 = snapshot(st2);
   var cancelDecide2 = function (player, query) {
     if (query.kind === 'discardFromHand') throw game.cancelError('user cancel');
@@ -172,7 +175,7 @@ console.log('=== M1.3-3 cancel after disclosure is rejected ===');
   };
   var threw2 = null;
   try {
-    game.applyAction(st2, { type: 'cardEffect', cardId: gohan }, cancelDecide2);
+    game.applyAction(st2, { type: 'cardEffect', cardId: sakura }, cancelDecide2);
   } catch (e) { threw2 = e; }
   check(threw2 && game.isCancelError(threw2),
     'M1.3-3: cancel before disclosure should propagate as a cancel');
