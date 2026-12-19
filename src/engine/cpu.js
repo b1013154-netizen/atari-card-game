@@ -1,0 +1,435 @@
+// CPU思考（弱い／普通／強い の3段階。spec-v3 #20、仕様v1 第7項）。
+// CPUに渡すのは「自分の手札＋公開情報（捨て札・完成実績・スコア）」だけ。
+// 相手の手札の中身は一切使わない（仕様v1 完成条件 #10）。
+// 強さの違いは「狙いの精度」「効果の使い方」「相手への反応」で作る：
+//   弱い … 完成可能でも約30%で見落とす。効果・スペシャルは低確率でランダムに使う。
+//   普通 … 完成可能なら必ず完成。あと1枚のパターンを優先。基本的な効果の使い方をする。
+//   強い … 点数と残り枚数で狙いを評価し、公開情報（捨て札にある不足カード等）も使う。
+//          リーチ対応の妨害、早送り＋複数完成、コピー機での共有カード複製なども行う。
+(function (root) {
+  'use strict';
+
+  var G = root.Agari.game;
+  var R = root.Agari.rng;
+
+  function membershipMap(state) {
+    var m = {};
+    state.deckData.patterns.forEach(function (pat) {
+      pat.cards.forEach(function (nm) { m[nm] = (m[nm] || 0) + 1; });
+    });
+    return m;
+  }
+
+  // カードの保持価値（大きいほど捨てたくない）。自分の手札と公開情報だけで計算する。
+  function cardValue(state, p, instanceId, membership) {
+    var name = state.cards[instanceId];
+    var status = G.patternStatus(state, p);
+    var best = -Infinity;
+    status.forEach(function (st) {
+      var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
+      if (pat.cards.indexOf(name) < 0) return;
+      var v = 0;
+      if (st.completable) v += 100;
+      v += (6 - st.missing.length) * 10;         // 完成に近いパターンの部品ほど価値が高い
+      v += st.score / 50;                        // 高得点パターンの部品を少し優先
+      if (v > best) best = v;
+    });
+    if (best === -Infinity) best = 0;
+    if ((membership[name] || 0) >= 2) best += 3; // 共有カードは乗り換えの軸なので少し温存
+    return best;
+  }
+
+  function sortedByValue(state, p, ids, membership) {
+    return ids.slice().sort(function (a, b) {
+      return cardValue(state, p, a, membership) - cardValue(state, p, b, membership);
+    });
+  }
+
+  // 狙いの評価：最も完成に近いパターン（同点なら高得点）
+  function bestTarget(state, p) {
+    var status = G.patternStatus(state, p);
+    var best = null;
+    status.forEach(function (st) {
+      if (!best ||
+          st.missing.length < best.missing.length ||
+          (st.missing.length === best.missing.length && st.score > best.score)) {
+        best = st;
+      }
+    });
+    return best;
+  }
+
+  function isNeededCard(state, p, name) {
+    var status = G.patternStatus(state, p);
+    return status.some(function (st) {
+      return st.missing.indexOf(name) >= 0 && st.missing.length <= 2;
+    });
+  }
+
+  // 完成宣言の割り当て（共有カードのインスタンスをなるべく温存する）
+  function allocateDeclaration(state, p, patternId) {
+    var pl = state.players[p];
+    var pattern = state.deckData.patterns.filter(function (x) { return x.id === patternId; })[0];
+    var membership = membershipMap(state);
+    var used = {};
+    var ids = [];
+    for (var i = 0; i < pattern.cards.length; i++) {
+      var nm = pattern.cards[i];
+      var cands = pl.hand.filter(function (id) { return !used[id] && state.cards[id] === nm; });
+      if (cands.length === 0) return null;
+      cands.sort(function (a, b) {
+        // そのカードが属する他パターンが少ない（＝専用に近い）インスタンスは無いので、
+        // ここでは名前単位の共有度で判断する。実際は同名インスタンスは等価。
+        return 0;
+      });
+      var chosen = cands[0];
+      used[chosen] = true;
+      ids.push(chosen);
+    }
+    return ids;
+  }
+
+  // ===== decide プロバイダ（効果解決中の選択） =====
+  function makeDecide(state, levels) {
+    return function (player, query) {
+      var level = levels[player];
+      var membership = membershipMap(state);
+      var pl = state.players[player];
+      switch (query.kind) {
+        case 'pickFromTop': {
+          if (level === 'weak') return R.pick(state.rng, query.cards);
+          // 自分の狙いに必要なカードを優先
+          var bestPick = null, bestVal = -Infinity;
+          query.cards.forEach(function (id) {
+            var v = cardValue(state, player, id, membership);
+            if (isNeededCard(state, player, state.cards[id])) v += 50;
+            if (v > bestVal) { bestVal = v; bestPick = id; }
+          });
+          return bestPick;
+        }
+        case 'pickFromDiscard': {
+          if (level === 'weak') return R.pick(state.rng, query.cards);
+          var bestD = null, bestDV = -Infinity;
+          query.cards.forEach(function (id) {
+            var v = cardValue(state, player, id, membership);
+            if (isNeededCard(state, player, state.cards[id])) v += 50;
+            if (v > bestDV) { bestDV = v; bestD = id; }
+          });
+          return bestD;
+        }
+        case 'discardFromHand':
+        case 'victimDiscard': {
+          var sorted = sortedByValue(state, player, pl.hand, membership);
+          return sorted.slice(0, Math.min(query.count, sorted.length));
+        }
+        case 'giveCard': {
+          var s2 = sortedByValue(state, player, pl.hand, membership);
+          return s2[0];
+        }
+        case 'returnToBottom': {
+          var s3 = sortedByValue(state, player, pl.hand, membership);
+          return s3[0];
+        }
+        case 'copyTarget': {
+          // 共有カード（複数パターンに属する）を優先して複製する
+          var bestC = null, bestCV = -Infinity;
+          pl.hand.forEach(function (id) {
+            var v = (membership[state.cards[id]] || 0) * 10 + cardValue(state, player, id, membership);
+            if (v > bestCV) { bestCV = v; bestC = id; }
+          });
+          return bestC;
+        }
+        case 'searchPick':
+        case 'declareName': {
+          if (level === 'weak') return R.pick(state.rng, query.candidates);
+          var target = bestTarget(state, player);
+          if (target) {
+            var hit = query.candidates.filter(function (nm) { return target.missing.indexOf(nm) >= 0; });
+            if (hit.length) return hit[0];
+          }
+          // どのパターンの不足分でも良いものがあればそれを
+          var anyHit = query.candidates.filter(function (nm) { return isNeededCard(state, player, nm); });
+          return anyHit.length ? anyHit[0] : query.candidates[0];
+        }
+        case 'pickOpponentPattern': {
+          var opp = state.players[1 - player];
+          var bestP = null, bestPV = -Infinity;
+          opp.completed.forEach(function (rec) {
+            if (rec.baseScore > bestPV) { bestPV = rec.baseScore; bestP = rec.patternId; }
+          });
+          return bestP;
+        }
+        default:
+          return null;
+      }
+    };
+  }
+
+  // ===== 効果・スペシャルを使うかの判断 =====
+  function effectFrameAvailable(state, kind) {
+    var ts = state.turnState;
+    if (!ts) return false;
+    if (state.config.modeConfig.effectFrames === 'combined') {
+      return ts.specialsUsed + ts.cardEffectsUsed < 1;
+    }
+    return kind === 'card' ? ts.cardEffectsUsed < 1 : ts.specialsUsed < 1;
+  }
+
+  // そのカードが「完成間近のパターンの部品」かどうか（効果で捨ててよいかの判断に使う）
+  function isPrecious(state, p, instanceId) {
+    var name = state.cards[instanceId];
+    var status = G.patternStatus(state, p);
+    return status.some(function (st) {
+      var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
+      return pat.cards.indexOf(name) >= 0 && st.missing.length <= 1;
+    });
+  }
+
+  function chooseCardEffect(state, p, level) {
+    var pl = state.players[p];
+    var usable = pl.hand.filter(function (id) {
+      return G.cardEffectFor(state, state.cards[id]) !== null;
+    });
+    if (usable.length === 0) return null;
+    var nonPrecious = usable.filter(function (id) { return !isPrecious(state, p, id); });
+
+    if (level === 'weak') {
+      if (R.next(state.rng) >= 0.25) return null;
+      var poolW = nonPrecious.length ? nonPrecious : usable;
+      return R.pick(state.rng, poolW);
+    }
+
+    var opp = state.players[1 - p];
+    var target = bestTarget(state, p);
+    var pickByType = function (types, pool) {
+      var found = pool.filter(function (id) {
+        var eff = G.cardEffectFor(state, state.cards[id]);
+        return eff && types.indexOf(eff.type) >= 0;
+      });
+      return found.length ? found[0] : null;
+    };
+
+    // 強い：捨て札に不足カードがあれば回収を使う
+    if (level === 'strong' && target) {
+      var inDiscard = state.discardPile.some(function (id) {
+        return target.missing.indexOf(state.cards[id]) >= 0;
+      });
+      if (inDiscard) {
+        var rec = pickByType(['recover'], nonPrecious);
+        if (rec) return rec;
+      }
+    }
+    // 相手がリーチ（完成2つ）なら妨害を使う
+    if (opp.completed.length === 2) {
+      var dis = pickByType(['discardOpponentRandom', 'discardOpponentChosen'], nonPrecious);
+      if (dis) return dis;
+    }
+    // 手札が多くない時はドロー系で回す
+    if (pl.hand.length <= 9) {
+      var dr = pickByType(['draw', 'drawThenDiscard', 'peekTake'], nonPrecious);
+      if (dr) return dr;
+    }
+    // 強い：あと1枚の時は獲得系で取りに行く
+    if (level === 'strong' && target && target.missing.length === 1) {
+      var acq = pickByType(['takeFromTop', 'conditionalSearch'], nonPrecious);
+      if (acq) return acq;
+    }
+    // 相手が1つ完成していて自軍にシールドが無ければ防御を使う
+    if (opp.completed.length >= 1 && pl.shields.length === 0) {
+      var sh = pickByType(['shield'], nonPrecious);
+      if (sh) return sh;
+    }
+    return null;
+  }
+
+  function chooseSpecial(state, p, level, phase) {
+    var pl = state.players[p];
+    var avail = pl.specials.filter(function (s) {
+      if (s.used) return false;
+      var def = root.Agari.specials.byId[s.id];
+      return def && G.specialUsable(state, p, def);
+    });
+    if (avail.length === 0) return null;
+    var byType = function (types) {
+      var f = avail.filter(function (s) {
+        return types.indexOf(root.Agari.specials.byId[s.id].effect.type) >= 0;
+      });
+      return f.length ? f[0].id : null;
+    };
+
+    if (level === 'weak') {
+      if (R.next(state.rng) >= 0.15) return null;
+      return R.pick(state.rng, avail).id;
+    }
+
+    var opp = state.players[1 - p];
+    var status = G.patternStatus(state, p);
+    var completable = status.filter(function (st) { return st.completable; });
+    var target = bestTarget(state, p);
+
+    if (phase === 'pre') {
+      // 宣言前に使うもの
+      if (completable.length >= 2) {
+        var ff = byType(['extraDeclare']);
+        if (ff) return ff;
+      }
+      if (level === 'strong' && completable.length >= 1) {
+        var armed = avail.filter(function (s) {
+          var e = root.Agari.specials.byId[s.id].effect;
+          return e.type === 'armPatternBonus' &&
+            completable.some(function (st) {
+              var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
+              return pat.cards.length >= e.minSize;
+            });
+        });
+        if (armed.length) return armed[0].id;
+      }
+      if (level === 'strong') {
+        // 共有カードの複製：そのカードが属するパターンが2つとも狙える時
+        var cp = byType(['copyCard']);
+        if (cp) {
+          var membership = membershipMap(state);
+          var hasShared = pl.hand.some(function (id) { return (membership[state.cards[id]] || 0) >= 2; });
+          if (hasShared && target && target.missing.length <= 2) return cp;
+        }
+        var wd = byType(['wildSubstitute', 'joker']);
+        if (wd && target && target.missing.length === 1) return wd;
+      }
+      // 得点系の仕込みは早めに使う
+      var early = byType(['pointCard', 'trophy', 'ooiri', 'vault']);
+      if (early) {
+        var defE = root.Agari.specials.byId[early];
+        if (defE.effect.type !== 'vault' || pl.completed.length >= 1) return early;
+      }
+      return null;
+    }
+
+    // phase === 'post'：宣言後・効果後に使うもの
+    if (opp.completed.length === 2) {
+      var dis2 = byType(['discardOpponentRandom', 'peekChooseDiscardOpponent', 'returnOpponentToDeck']);
+      if (dis2) return dis2;
+      var bar = byType(['barrier']);
+      if (bar) return bar;
+    }
+    if (target && target.missing.length === 1) {
+      var inDiscard2 = state.discardPile.some(function (id) {
+        return target.missing.indexOf(state.cards[id]) >= 0;
+      });
+      if (inDiscard2) {
+        var tm = byType(['recoverAny']);
+        if (tm) return tm;
+      }
+      var mg = byType(['takeFromTop', 'searchAny', 'searchMissing', 'rescueKey']);
+      if (mg) return mg;
+    }
+    if (pl.hand.length <= 5) {
+      var dr2 = byType(['draw', 'drawBoth', 'drawReturnBottom', 'lastSpurt']);
+      if (dr2) return dr2;
+    }
+    if (opp.completed.length >= 1 && pl.shields.length === 0) {
+      var sh2 = byType(['shield', 'shieldDraw']);
+      if (sh2) return sh2;
+    }
+    if (level === 'strong') {
+      // 手札の使えるカードが少ない時は大掃除で入れ替える
+      var useful = pl.hand.filter(function (id) { return isNeededCard(state, p, state.cards[id]); });
+      if (pl.hand.length >= 6 && useful.length <= 2) {
+        var rs = byType(['resetHand']);
+        if (rs) return rs;
+      }
+    }
+    return null;
+  }
+
+  // ===== 1ターンの実行 =====
+  function takeTurn(state, levels, decide) {
+    var p = state.current;
+    var level = levels[p];
+    var rng = state.rng;
+
+    // ドロー（選択ドローON時は捨て札の一番上が必要カードなら拾う）
+    var choice = 'deck';
+    if (state.config.choiceDraw && state.discardPile.length > 0) {
+      var topName = state.cards[state.discardPile[state.discardPile.length - 1]];
+      if (level === 'weak') {
+        if (R.next(rng) < 0.3) choice = 'mixed';
+      } else if (isNeededCard(state, p, topName)) {
+        choice = 'mixed';
+      }
+    }
+    G.applyAction(state, { type: 'draw', choice: choice }, decide);
+    if (state.phase !== 'action') return;
+
+    var skipDeclare = level === 'weak' && R.next(rng) < 0.3; // 弱い：約30%で完成を見落とす
+
+    var trySpecial = function (phase) {
+      if (!effectFrameAvailable(state, 'special')) return;
+      var sid = chooseSpecial(state, p, level, phase);
+      if (sid) {
+        try { G.applyAction(state, { type: 'special', specialId: sid }, decide); }
+        catch (e) { /* 条件が変わっていた場合は無理に使わない */ }
+      }
+    };
+    var tryCardEffect = function () {
+      if (!effectFrameAvailable(state, 'card')) return;
+      var cid = chooseCardEffect(state, p, level);
+      if (cid) {
+        try { G.applyAction(state, { type: 'cardEffect', cardId: cid }, decide); }
+        catch (e) { /* 同上 */ }
+      }
+    };
+    var declareLoop = function () {
+      var guard = 0;
+      while (state.phase === 'action' && guard++ < 4) {
+        var ts = state.turnState;
+        if (!ts || ts.noDeclare || ts.declarationsUsed >= 1 + ts.extraDeclarations) return;
+        if (skipDeclare) return;
+        var status = G.patternStatus(state, p);
+        var completable = status.filter(function (st) { return st.completable; });
+        if (completable.length === 0) return;
+        completable.sort(function (a, b) { return b.score - a.score; });
+        var chosen = level === 'weak'
+          ? R.pick(rng, completable)
+          : completable[0];
+        var ids = allocateDeclaration(state, p, chosen.patternId);
+        if (!ids) return;
+        try { G.applyAction(state, { type: 'declare', patternId: chosen.patternId, cardIds: ids }, decide); }
+        catch (e) { return; }
+      }
+    };
+
+    trySpecial('pre');
+    if (state.phase !== 'action') return;
+    declareLoop();
+    if (state.phase !== 'action') return;
+    tryCardEffect();
+    if (state.phase !== 'action') return;
+    declareLoop();
+    if (state.phase !== 'action') return;
+    trySpecial('post');
+    if (state.phase !== 'action') return;
+    declareLoop();
+    if (state.phase !== 'action') return;
+
+    // 手札整理つきターン終了
+    var pl = state.players[p];
+    var required = Math.max(0, pl.hand.length - G.HAND_LIMIT) + state.turnState.cleanupExtra;
+    var discards = [];
+    if (required > 0) {
+      var membership = membershipMap(state);
+      var sorted = sortedByValue(state, p, pl.hand, membership);
+      discards = sorted.slice(0, Math.min(required, sorted.length));
+    }
+    G.applyAction(state, { type: 'endTurn', discards: discards }, decide);
+  }
+
+  var api = {
+    makeDecide: makeDecide,
+    takeTurn: takeTurn,
+    bestTarget: bestTarget,
+    cardValue: cardValue
+  };
+  root.Agari = root.Agari || {};
+  root.Agari.cpu = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof globalThis !== 'undefined' ? globalThis : this);

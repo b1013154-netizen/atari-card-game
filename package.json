@@ -1,0 +1,1 @@
+{"description":"Original pattern-matching card game (Web app, vs CPU). Rule engine in plain JavaScript, no external dependencies.","name":"agari-card-game","private":true,"scripts":{"test":"node test/run-tests.js"},"version":"0.1.0"}
