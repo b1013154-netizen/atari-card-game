@@ -225,12 +225,15 @@ button.big { font-size: 16px; padding: 10px 22px; }
 .card.spent { opacity: 0.45; }
 .card .card-note { font-size: 10px; color: #a33; text-align: center; }
 /* 手札：1行・重なり表示。選択／確認時は持ち上がって最前面に出る */
-.hand-row { flex-wrap: nowrap; padding-top: 14px; min-height: 118px; }
+/* gap: 0 が必須。間隔は ui.js が marginLeft で制御しており、flex の gap が
+   加算されると行総幅が avail を超えて最終カードが画面外に出る（QA項目B）。 */
+.hand-row { flex-wrap: nowrap; gap: 0; padding-top: 14px; min-height: 118px; }
 .hand-row .card.selected, .hand-row .card.inspected { transform: translateY(-12px); }
 /* 手札カードは左端に縦書きの名前帯を持ち、重なった状態でも可視ストリップ
    （左端の帯）で名前が判読できるようにする（仕様条件4）。
-   帯は幅20px＋右の系統色帯3pxで、カード左端から23px以内に収まる。
-   文字柱は最大12px幅で帯の中央（左端から6〜18px）に来るため、
+   帯の外形は幅20px（右の系統色帯3pxは border-box のためこの20pxに含まれ、
+   外側へ加算されない）。
+   文字柱は最大12px幅で帯の中央（カード左端から約4.5〜16.5px）に来るため、
    14枚・幅360px時のストリップ約19.5pxでも文字柱は隠れない。
    名前の全文表示は文字数で出し分ける：7字まで12px／8〜10字は9pxで全文、
    11字以上は9pxで先頭10字（全カード名で一意に識別できることを検証済み）。

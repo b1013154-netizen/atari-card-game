@@ -381,18 +381,26 @@
       cardEls.push(d);
     });
     // 1行に収めるための重なり量を実測幅から決める（仕様4-2⑥）
+    // .hand-row は gap: 0（style.css）のため、行総幅はカード幅と marginLeft のみで決まる。
+    // 重なり時は行総幅がちょうど avail になるよう、ピッチの余りを先頭側へ1pxずつ配る
+    // （単純な四捨五入だと総幅が avail を超え、最終カードの右端がはみ出す。QA項目B）
     if (cardEls.length > 1) {
       var avail = node.clientWidth || 360;
       var cardW = cardEls[0].offsetWidth || 66;
-      var natural = cardW * cardEls.length + 6 * (cardEls.length - 1);
+      var n = cardEls.length;
+      var natural = cardW * n + 6 * (n - 1);
       cardEls.forEach(function (d, i) {
         if (i === 0) return;
         if (natural <= avail) {
           d.style.marginLeft = '6px';
         } else {
-          var step = (avail - cardW) / (cardEls.length - 1);
-          if (step < 16) step = 16;
-          d.style.marginLeft = String(Math.round(step - cardW)) + 'px';
+          var span = avail - cardW;
+          var base = Math.floor(span / (n - 1));
+          if (base < 16) base = 16;
+          var rem = span - base * (n - 1);
+          if (rem < 0) rem = 0;
+          var pitch = base + (i <= rem ? 1 : 0);
+          d.style.marginLeft = String(pitch - cardW) + 'px';
         }
       });
     }
