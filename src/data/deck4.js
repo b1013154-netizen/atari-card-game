@@ -18,7 +18,7 @@
   var patterns = [
     { id: 'pets',        name: 'ペット大集合',   cards: ['犬', '猫', 'ウサギ'],                                       score: 290, effect: { type: 'searchAnimal' } },
     { id: 'rainbow',     name: '虹の架け橋',     cards: ['太陽', '雨', '虹'],                                         score: 280, effect: { type: 'takeFromTop', n: 5 } },
-    { id: 'signal',      name: '信号機',         cards: ['赤信号', '青信号', '黄信号'],                               score: 340, effect: { type: 'drawReductionOpponent', n: 1 } },
+    { id: 'signal',      name: '信号機',         cards: ['赤信号', '青信号', '黄信号'],                               score: 320, effect: { type: 'drawReductionOpponent', n: 1 } },
     { id: 'raingear',    name: '雨の日の装備',   cards: ['傘', '長靴', 'レインコート'],                               score: 330, effect: { type: 'shield', n: 1 } },
     { id: 'zoo',         name: '動物園の人気者', cards: ['パンダ', 'ライオン', 'キリン', 'ゾウ'],                     score: 400, effect: { type: 'peekOpponentHand' } },
     { id: 'tortoisehare', name: 'ウサギとカメ',  cards: ['ウサギ', 'カメ'],                                           score: 190, effect: { type: 'draw', n: 1, nWhenBehind: 2 } },
@@ -33,7 +33,7 @@
     { id: 'fairysisters', name: '妖精の三姉妹',  cards: ['妖精', '花', '星'],                                         score: 330, effect: { type: 'draw', n: 2 } },
     { id: 'butterfly',   name: '蝶の変態',       cards: ['幼虫', 'さなぎ', '蝶'],                                     score: 320, effect: { type: 'draw', n: 1 } },
     { id: 'moonphases',  name: '月の満ち欠け',   cards: ['新月', '三日月', '満月'],                                   score: 280, effect: { type: 'peekDeck', n: 3 } },
-    { id: 'eclipse',     name: '日食',           cards: ['太陽', '月', '影'],                                         score: 260, effect: { type: 'drawReductionOpponent', n: 1 } },
+    { id: 'eclipse',     name: '日食',           cards: ['太陽', '月', '影'],                                         score: 290, effect: { type: 'drawReductionOpponent', n: 1 } },
     { id: 'moonsun',     name: '月と太陽',       cards: ['月', '太陽'],                                               score: 130, effect: { type: 'draw', n: 1 } },
     { id: 'wagyu',       name: '日本三大和牛',   cards: ['松阪牛', '神戸牛', '近江牛'],                               score: 330, effect: { type: 'draw', n: 2 } },
     { id: 'summertriangle', name: '夏の大三角',  cards: ['デネブ', 'ベガ', 'アルタイル'],                             score: 330, effect: { type: 'takeFromTop', n: 3 } }

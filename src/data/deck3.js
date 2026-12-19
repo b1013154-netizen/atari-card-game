@@ -29,7 +29,7 @@
     { id: 'apollo11',    name: 'アポロ11号の搭乗員', cards: ['ニール・アームストロング', 'バズ・オルドリン', 'マイケル・コリンズ'], score: 330, effect: { type: 'draw', n: 3 } },
     { id: 'renaissance3', name: 'ルネサンス三大巨匠', cards: ['レオナルド・ダ・ヴィンチ', 'ミケランジェロ', 'ラファエロ'], score: 330, effect: { type: 'scoreAdd', n: 150 } },
     { id: 'nobel1903',   name: '1903年ノーベル物理学賞', cards: ['アンリ・ベクレル', 'ピエール・キュリー', 'マリー・キュリー'], score: 290, effect: { type: 'takeFromTop', n: 5 } },
-    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 270, effect: { type: 'takeFromTop', n: 10, matchHand: true, usableOnly: true } },
+    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 350, effect: { type: 'takeFromTop', n: 10, matchHand: true, usableOnly: true } },
     { id: 'atpair',      name: 'A–T塩基対',     cards: ['アデニン', 'チミン'],                                       score: 120, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'gcpair',      name: 'G–C塩基対',     cards: ['グアニン', 'シトシン'],                                     score: 130, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'unsc',        name: '国連安保理常任理事国', cards: ['アメリカ', 'イギリス', 'フランス', '中国', 'ロシア'], score: 430, effect: { type: 'shield', n: 1 } },
