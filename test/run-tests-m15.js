@@ -187,8 +187,11 @@ console.log('=== M1.4-4 cancel on reserveTop is rejected (F-02) ===');
   check(st.deck.length === deckSizeBefore, 'M1.4-4: reserveTop must not change the deck size');
 })();
 
-// ===== F-02d：searchAny（候補が山札の内容から作られる）の選択も開示を伴う =====
-console.log('=== M1.4-5 cancel on searchAny is rejected (F-02, deck2) ===');
+// ===== F-02d：山札の内容から作られる候補への選択も開示を伴う =====
+// 対象は魔法の箒と魔法使いの完成効果。当初は searchAny（searchPick）だったが、
+// 完成効果の確定（2026-12-19）で takeFromTop（pickFromTop）に変わったため、
+// クエリ種別を追随させた。検証の趣旨（開示後のキャンセル不可）は不変。
+console.log('=== M1.4-5 cancel on takeFromTop pick is rejected (F-02, deck2) ===');
 (function () {
   var st = startedMatch({ deckId: 'deck2', seed: 414 }, PLAIN_SPECIALS);
   var me = st.current;
@@ -197,7 +200,7 @@ console.log('=== M1.4-5 cancel on searchAny is rejected (F-02, deck2) ===');
   var houki = giveCard(st, me, '魔法の箒');
   var handBefore = st.players[me].hand.length;
   var cancelDecide = function (player, query) {
-    if (query.kind === 'searchPick') throw game.cancelError('user cancel');
+    if (query.kind === 'pickFromTop') throw game.cancelError('user cancel');
     return null;
   };
   var threw = null;
@@ -207,9 +210,9 @@ console.log('=== M1.4-5 cancel on searchAny is rejected (F-02, deck2) ===');
   check(threw === null,
     'M1.4-5: cancel after seeing the deck-derived candidates must not abort, threw ' + (threw && threw.message));
   check(st.players[me].completed.length === 1,
-    'M1.4-5: the declaration should complete (searchAny resolved with the default choice)');
+    'M1.4-5: the declaration should complete (takeFromTop resolved with the default choice)');
   check(st.players[me].hand.length === handBefore - 1,
-    'M1.4-5: hand should be -2 (declared) +1 (searched), got ' + st.players[me].hand.length +
+    'M1.4-5: hand should be -2 (declared) +1 (taken from top), got ' + st.players[me].hand.length +
     ' vs ' + (handBefore - 1));
 })();
 

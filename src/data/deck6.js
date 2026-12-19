@@ -18,8 +18,8 @@
     { id: 'timetable',   name: '時間割',         cards: ['国語', '数学', '理科', '社会', '英語'],                     score: 440, effect: { type: 'draw', n: 3 } },
     { id: 'gattai',      name: '五体合体ロボ',   cards: ['頭部付き胴体', '右腕', '左腕', '右脚', '左脚'],             score: 440, effect: { type: 'scoreAdd', n: 150 } },
     { id: 'unsc',        name: '国連安保理常任理事国', cards: ['アメリカ', 'イギリス', 'フランス', '中国', 'ロシア'], score: 440, effect: { type: 'shield', n: 1 } },
-    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 430, effect: { type: 'searchAny' } },
-    { id: 'stationeryset', name: '文房具セット', cards: ['鉛筆', '消しゴム', '定規', 'ノート'],                       score: 420, effect: { type: 'recover', mode: 'choice' } },
+    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 430, effect: { type: 'takeFromTop', n: 10, matchHand: true, usableOnly: true } },
+    { id: 'stationeryset', name: '文房具セット', cards: ['鉛筆', '消しゴム', '定規', 'ノート'],                       score: 420, effect: { type: 'recover', mode: 'choice', usableOnly: true } },
     { id: 'sushi',       name: 'お寿司定番',     cards: ['まぐろ', 'サーモン', 'えび', 'たまご'],                     score: 410, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'homerun',     name: 'ホームラン',     cards: ['一塁', '二塁', '三塁', 'ホームベース'],                     score: 410, effect: { type: 'drawThenDiscard', draw: 4, discard: 2 } },
     { id: 'seasonspirits', name: '四季の精霊',   cards: ['春の精霊', '夏の精霊', '秋の精霊', '冬の精霊'],             score: 410, effect: { type: 'exchangeSelf', discard: 2, draw: 2 } },
@@ -32,13 +32,12 @@
     { id: 'christmas',   name: 'クリスマス',     cards: ['ツリー', 'プレゼント', 'ケーキ', 'サンタ'],                 score: 380, effect: { type: 'swapWithOpponent' } },
     { id: 'wedding',     name: '結婚式',         cards: ['指輪', 'ブーケ', 'ケーキ', 'ドレス'],                       score: 380, effect: { type: 'scoreAdd', n: 150 } }
   ];
-  // TODO（正本未確定）：
-  // - DNAの四塩基：原文は「山札から手札と同じ種類のカード1枚を獲得」（複製）。エンジンに
-  //   該当する効果タイプがないため、暫定で searchAny に寄せた（デッキ3と共通の論点）。
-  // - 文房具セット：効果系統は捨て札回収だが、回収の形（選択／ランダム）の確定形は未定。
-  //   暫定で選択回収とした。
-  // - 時間割：効果系統はドロー加速だが枚数の確定形は未定。deck1 の5枚パターン
-  //   （カレーライス）の前例で draw 3 とした。
+  // 完成効果の確定（2026-12-19、ChatGPT確定案を実装。scoring-v3-final.md 第6項に記録）：
+  // - DNAの四塩基：複製（新規生成）はせず、「山札上10枚から、自分の手札の使用可能な
+  //   カードと同種の1枚を選んで獲得」で確定（takeFromTop の matchHand／usableOnly。
+  //   デッキ3と共通）
+  // - 文房具セット：「使用可能な捨て札を選択回収1枚」（recover の usableOnly）で確定
+  // - 時間割：「3枚ドロー」で確定（従来の暫定値のまま）
 
   // カード個別効果（docs/card-effects.md 第4項、デッキ6登場分76種）。表記は deck1.js と同じ。
   var cardEffects = {

@@ -669,9 +669,17 @@
     var pl = state.players[actor];
     var opp = opponentOf(actor);
     switch (effect.type) {
-      case 'draw':
-        drawCards(state, actor, effect.n);
+      case 'draw': {
+        var drawN = effect.n;
+        // nWhenBehind：完成パターン数が相手より少ない場合は枚数を切り替える
+        // （ウサギとカメ。自分の完成数は、このパターンを完成させた直後の数で
+        // 判定する＝宣言処理で completed へ追加済みの状態でここへ来る）
+        if (effect.nWhenBehind && pl.completed.length < state.players[opp].completed.length) {
+          drawN = effect.nWhenBehind;
+        }
+        drawCards(state, actor, drawN);
         break;
+      }
       case 'drawBoth':
         drawCards(state, actor, effect.self);
         drawCards(state, opp, effect.opponent);
@@ -733,7 +741,20 @@
       case 'takeFromTop': {
         if (!ensureDeck(state)) break;
         var top2 = topCards(state, effect.n);
-        if (top2.length === 0) break;
+        if (effect.matchHand) {
+          // matchHand：自分の手札の使用可能なカードと同種のものだけを候補にする
+          // （DNAの四塩基。カードの新規生成はせず、山札の実物から取る）
+          var handNames = {};
+          pl.hand.forEach(function (id) {
+            if (!isSpentInstance(state, id)) handNames[state.cards[id]] = true;
+          });
+          top2 = top2.filter(function (id) { return !!handNames[state.cards[id]]; });
+        }
+        if (effect.usableOnly) {
+          // usableOnly：消費済みの物理カードは候補から外す
+          top2 = top2.filter(function (id) { return !isSpentInstance(state, id); });
+        }
+        if (top2.length === 0) break; // 該当なしは不発
         var pick = validateSingleSelection(
           ask(state, decide, actor, { kind: 'pickFromTop', cards: top2, discloses: true }),
           top2);
@@ -966,17 +987,31 @@
         break;
       }
       case 'recover': {
-        if (state.discardPile.length === 0) break;
-        var rid;
-        if (effect.mode === 'choice') {
-          rid = validateSingleSelection(
-            ask(state, decide, actor, { kind: 'pickFromDiscard', cards: state.discardPile.slice() }),
-            state.discardPile);
-        } else {
-          rid = R.pick(state.rng, state.discardPile);
+        // 対象プール：捨て札全体からフィルターを通したもの
+        // - usableOnly：消費済みの物理カードは対象外
+        // - cardGroup 'person'：デッキデータの personCards（人物カード）だけが対象
+        var pool = state.discardPile.filter(function (id) {
+          if (effect.usableOnly && isSpentInstance(state, id)) return false;
+          if (effect.cardGroup === 'person') {
+            var persons = state.deckData.personCards || [];
+            if (persons.indexOf(state.cards[id]) < 0) return false;
+          }
+          return true;
+        });
+        if (pool.length > 0) {
+          var rid;
+          if (effect.mode === 'choice') {
+            rid = validateSingleSelection(
+              ask(state, decide, actor, { kind: 'pickFromDiscard', cards: pool.slice() }),
+              pool);
+          } else {
+            rid = R.pick(state.rng, pool);
+          }
+          state.discardPile.splice(state.discardPile.indexOf(rid), 1);
+          pl.hand.push(rid);
         }
-        state.discardPile.splice(state.discardPile.indexOf(rid), 1);
-        pl.hand.push(rid);
+        // 回収対象がなければ回収のみ不発で、drawAfter のドローは実行する
+        // （フェニックスの再生の確定形）
         if (effect.drawAfter) drawCards(state, actor, effect.drawAfter);
         break;
       }
@@ -1579,7 +1614,20 @@
   function effectTargetExists(state, p, effect, stage) {
     if (!effect) return true;
     switch (effect.type) {
-      case 'recover':
+      case 'recover': {
+        if (state.discardPile.length === 0) return false;
+        if (!effect.usableOnly && !effect.cardGroup) return true;
+        // フィルター（usableOnly／人物カード）を通る対象が残っているか。
+        // 捨て札は公開情報なので候補判定でも使える。
+        return state.discardPile.some(function (id) {
+          if (effect.usableOnly && isSpentInstance(state, id)) return false;
+          if (effect.cardGroup === 'person') {
+            var persons = state.deckData.personCards || [];
+            if (persons.indexOf(state.cards[id]) < 0) return false;
+          }
+          return true;
+        });
+      }
       case 'recoverAny':
         return state.discardPile.length > 0;
       case 'searchAny':

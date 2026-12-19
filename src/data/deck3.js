@@ -15,7 +15,7 @@
   'use strict';
 
   var patterns = [
-    { id: 'historyclass', name: '歴史の体験授業', cards: ['タイムマシン', '教科書', '織田信長'],                       score: 300, effect: { type: 'recover', mode: 'choice' } },
+    { id: 'historyclass', name: '歴史の体験授業', cards: ['タイムマシン', '教科書', '織田信長'],                       score: 300, effect: { type: 'recover', mode: 'choice', cardGroup: 'person', usableOnly: true } },
     { id: 'shinsengumi', name: '新選組の幹部',   cards: ['近藤勇', '土方歳三', '沖田総司'],                           score: 340, effect: { type: 'drawReductionOpponent', n: 1 } },
     { id: 'tokugawa4',   name: '徳川四天王',     cards: ['本多忠勝', '榊原康政', '井伊直政', '酒井忠次'],             score: 400, effect: { type: 'shield', n: 1 } },
     { id: 'oda4',        name: '織田四天王',     cards: ['滝川一益', '柴田勝家', '丹羽長秀', '明智光秀'],             score: 390, effect: { type: 'draw', n: 2 } },
@@ -26,28 +26,40 @@
     { id: 'sanmeien',    name: '日本三名園',     cards: ['兼六園', '偕楽園', '後楽園'],                               score: 330, effect: { type: 'shield', n: 1 } },
     { id: 'fourcivs',    name: '四大文明',       cards: ['エジプト文明', 'メソポタミア文明', 'インダス文明', '黄河文明'], score: 370, effect: { type: 'peekDeck', n: 5 } },
     { id: 'beatles',     name: 'ビートルズのメンバー', cards: ['ジョン・レノン', 'ポール・マッカートニー', 'ジョージ・ハリスン', 'リンゴ・スター'], score: 390, effect: { type: 'scoreAdd', n: 150 } },
-    { id: 'apollo11',    name: 'アポロ11号の搭乗員', cards: ['ニール・アームストロング', 'バズ・オルドリン', 'マイケル・コリンズ'], score: 330, effect: { type: 'recover', mode: 'choice', drawAfter: 2 } },
+    { id: 'apollo11',    name: 'アポロ11号の搭乗員', cards: ['ニール・アームストロング', 'バズ・オルドリン', 'マイケル・コリンズ'], score: 330, effect: { type: 'draw', n: 3 } },
     { id: 'renaissance3', name: 'ルネサンス三大巨匠', cards: ['レオナルド・ダ・ヴィンチ', 'ミケランジェロ', 'ラファエロ'], score: 330, effect: { type: 'scoreAdd', n: 150 } },
     { id: 'nobel1903',   name: '1903年ノーベル物理学賞', cards: ['アンリ・ベクレル', 'ピエール・キュリー', 'マリー・キュリー'], score: 290, effect: { type: 'takeFromTop', n: 5 } },
-    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 270, effect: { type: 'searchAny' } },
+    { id: 'dna',         name: 'DNAの四塩基',   cards: ['アデニン', 'チミン', 'グアニン', 'シトシン'],                 score: 270, effect: { type: 'takeFromTop', n: 10, matchHand: true, usableOnly: true } },
     { id: 'atpair',      name: 'A–T塩基対',     cards: ['アデニン', 'チミン'],                                       score: 120, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'gcpair',      name: 'G–C塩基対',     cards: ['グアニン', 'シトシン'],                                     score: 130, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'unsc',        name: '国連安保理常任理事国', cards: ['アメリカ', 'イギリス', 'フランス', '中国', 'ロシア'], score: 430, effect: { type: 'shield', n: 1 } },
     { id: 'curies',      name: 'キュリー夫妻',   cards: ['ピエール・キュリー', 'マリー・キュリー'],                   score: 130, effect: { type: 'takeFromTop', n: 3 } },
-    { id: 'kiyosu',      name: '清洲同盟',       cards: ['織田信長', '徳川家康'],                                     score: 130, effect: { type: 'draw', n: 1 } }
+    { id: 'kiyosu',      name: '清洲同盟',       cards: ['織田信長', '徳川家康'],                                     score: 130, effect: { type: 'shield', n: 1 } }
   ];
-  // TODO（正本未確定・出典間の食い違い）：
-  // - アポロ11号の搭乗員：完成効果が N案「カードを3枚引く」と G案「2枚ドロー＋捨て札1枚回収」で
-  //   食い違う。deck-compositions.md の効果系統（ドロー加速＋捨て札回収の複合）と
-  //   scoring-v3-final.md の効果調整（捨て札回収+10）に寄せ、G案の複合形で暫定実装した。
-  // - 1903年ノーベル物理学賞：原文は「上5枚を見て2枚獲得」。獲得2枚は獲得系で最強クラスのため
-  //   1枚への格下げが検討課題（deck-compositions.md 第4項）だが未確定。エンジンの takeFromTop が
-  //   1枚取得のため、暫定で「上5枚から1枚」とした。
-  // - DNAの四塩基：原文は「山札から手札と同じ種類のカード1枚を獲得」（複製）。エンジンに
-  //   該当する効果タイプがないため、暫定で searchAny に寄せた。
-  // - 歴史の体験授業：原文は「捨て札から人物カード1枚を獲得」。エンジンに人物限定の回収がないため、
-  //   暫定で通常の選択回収とした。
-  // - 清洲同盟：完成効果は正本で未定（scoring-v3-final.md 第6項）。テーマ連想で暫定の効果を置いた。
+  // 完成効果の確定（2026-12-19、ChatGPT確定案を実装。scoring-v3-final.md 第6項に記録）：
+  // - アポロ11号の搭乗員：N案／G案の食い違いは N案「3枚ドロー」で確定
+  // - 1903年ノーベル物理学賞：「上5枚から2枚獲得」は格下げし、「上5枚から1枚獲得」で確定
+  //   （従来の暫定値のまま）
+  // - DNAの四塩基：複製（新規生成）はせず、「山札上10枚から、自分の手札の使用可能な
+  //   カードと同種の1枚を選んで獲得」で確定（takeFromTop の matchHand／usableOnly）
+  // - 歴史の体験授業：「使用可能な人物カードを選択回収1枚」で確定
+  //   （recover の cardGroup 'person'／usableOnly。対象0枚なら効果不発で完成自体は成立）
+  // - 清洲同盟：シールド1つで確定
+
+  // 歴史の体験授業の完成効果「捨て札から人物カード1枚を獲得」の対象。
+  // このデッキの人物名カード31種（場所・家・文明・塩基・国名は含まない）。
+  // deck1.js の animalCards と同じ方式でデッキデータ側に定義する。
+  var personCards = [
+    '近藤勇', '土方歳三', '沖田総司',
+    '本多忠勝', '榊原康政', '井伊直政', '酒井忠次',
+    '滝川一益', '柴田勝家', '丹羽長秀', '明智光秀',
+    '織田信長', '豊臣秀吉', '徳川家康',
+    '河上彦斎', '田中新兵衛', '岡田以蔵', '中村半次郎',
+    'ジョン・レノン', 'ポール・マッカートニー', 'ジョージ・ハリスン', 'リンゴ・スター',
+    'ニール・アームストロング', 'バズ・オルドリン', 'マイケル・コリンズ',
+    'レオナルド・ダ・ヴィンチ', 'ミケランジェロ', 'ラファエロ',
+    'アンリ・ベクレル', 'ピエール・キュリー', 'マリー・キュリー'
+  ];
 
   // カード個別効果（docs/card-effects.md 第4項、デッキ3登場分55種）。表記は deck1.js と同じ。
   var cardEffects = {
@@ -123,7 +135,8 @@
     initialHand: 7,           // デッキ6のみ8枚（spec-v3 第3-1項）
     dondenThreshold: 250,     // どんでん返しの割合条件の目安（scoring-v3-final.md 第5-2項）
     patterns: patterns,
-    cardEffects: cardEffects
+    cardEffects: cardEffects,
+    personCards: personCards
   };
 
   root.Agari = root.Agari || {};

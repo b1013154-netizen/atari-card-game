@@ -13,10 +13,10 @@
 
   var patterns = [
     { id: 'phoenix',     name: '不死鳥の復活',   cards: ['灰', 'フェニックス'],                                       score: 280, effect: { type: 'recover', mode: 'choice' } },
-    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 260, effect: { type: 'searchAny' } },
+    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 260, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'stationery',  name: '筆記用具',       cards: ['鉛筆', '消しゴム'],                                         score: 240, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'strike',      name: 'ストライク',     cards: ['ボウリング球', 'ボウリングピン'],                           score: 240, effect: { type: 'discardOpponentRandom', n: 1 } },
-    { id: 'tortoisehare', name: 'ウサギとカメ',  cards: ['ウサギ', 'カメ'],                                           score: 240, effect: { type: 'draw', n: 1 } },
+    { id: 'tortoisehare', name: 'ウサギとカメ',  cards: ['ウサギ', 'カメ'],                                           score: 240, effect: { type: 'draw', n: 1, nWhenBehind: 2 } },
     { id: 'needthread',  name: '針と糸',         cards: ['針', '糸'],                                                 score: 240, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'bowarrow',    name: '弓と矢',         cards: ['弓', '矢'],                                                 score: 240, effect: { type: 'discardOpponentRandom', n: 1 } },
     { id: 'atpair',      name: 'A–T塩基対',     cards: ['アデニン', 'チミン'],                                       score: 240, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
@@ -29,18 +29,18 @@
     { id: 'boltnut',     name: 'ボルトとナット', cards: ['ボルト', 'ナット'],                                         score: 230, effect: { type: 'shield', n: 1 } },
     { id: 'gcpair',      name: 'G–C塩基対',     cards: ['グアニン', 'シトシン'],                                     score: 230, effect: { type: 'exchangeSelf', discard: 1, draw: 1 } },
     { id: 'moonwalk',    name: '人類初の月面歩行ペア', cards: ['ニール・アームストロング', 'バズ・オルドリン'],       score: 230, effect: { type: 'draw', n: 1 } },
-    { id: 'lumiere',     name: 'リュミエール兄弟', cards: ['オーギュスト・リュミエール', 'ルイ・リュミエール'],       score: 220, effect: { type: 'peekOpponent', n: 3 } },
+    { id: 'lumiere',     name: 'リュミエール兄弟', cards: ['オーギュスト・リュミエール', 'ルイ・リュミエール'],       score: 220, effect: { type: 'peekOpponent', n: 2 } },
     { id: 'everest',     name: 'エベレスト初登頂ペア', cards: ['エドモンド・ヒラリー', 'テンジン・ノルゲイ'],         score: 210, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'alien',       name: '宇宙人の来訪',   cards: ['宇宙人', 'UFO'],                                           score: 200, effect: { type: 'peekOpponent', n: 1 } },
     { id: 'vampireweak', name: '吸血鬼の弱点',   cards: ['吸血鬼', '太陽'],                                           score: 180, effect: { type: 'shield', n: 1 } },
     { id: 'moonsun',     name: '月と太陽',       cards: ['月', '太陽'],                                               score: 170, effect: { type: 'draw', n: 1 } }
   ];
-  // TODO（正本未確定）：
-  // - リュミエール兄弟：原文は「相手の手札ランダム3枚を見る」。2枚で3枚確認は情報系として
-  //   強めのため1〜2枚への調整が検討課題（deck-compositions.md 第4項）だが未確定。
-  //   原文どおり peekOpponent 3 とした。
-  // - ウサギとカメ：原文は「ドロー加速（条件付き）」で条件の内容が未定。暫定で draw 1 とした。
-  // - 魔法の箒と魔法使い：サーチ級の効果を原文どおり searchAny とした（格下げは未確定）。
+  // 完成効果の確定（2026-12-19、ChatGPT確定案を実装。scoring-v3-final.md 第6項に記録）：
+  // - リュミエール兄弟：原文の3枚から調整し、「相手の手札をランダムに2枚見る」で確定
+  // - ウサギとカメ：「1枚ドロー、完成パターン数が相手より少なければ2枚」
+  //   （draw の nWhenBehind）で確定。自分の完成数はこのパターンを完成させた
+  //   直後の数で判定する
+  // - 魔法の箒と魔法使い：「上3枚から1枚獲得」（takeFromTop）に格下げして確定
 
   // カード個別効果（docs/card-effects.md 第4項、デッキ5登場分43種）。表記は deck1.js と同じ。
   var cardEffects = {

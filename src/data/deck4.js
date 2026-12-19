@@ -21,13 +21,13 @@
     { id: 'signal',      name: '信号機',         cards: ['赤信号', '青信号', '黄信号'],                               score: 340, effect: { type: 'drawReductionOpponent', n: 1 } },
     { id: 'raingear',    name: '雨の日の装備',   cards: ['傘', '長靴', 'レインコート'],                               score: 330, effect: { type: 'shield', n: 1 } },
     { id: 'zoo',         name: '動物園の人気者', cards: ['パンダ', 'ライオン', 'キリン', 'ゾウ'],                     score: 400, effect: { type: 'peekOpponentHand' } },
-    { id: 'tortoisehare', name: 'ウサギとカメ',  cards: ['ウサギ', 'カメ'],                                           score: 190, effect: { type: 'draw', n: 1 } },
+    { id: 'tortoisehare', name: 'ウサギとカメ',  cards: ['ウサギ', 'カメ'],                                           score: 190, effect: { type: 'draw', n: 1, nWhenBehind: 2 } },
     { id: 'schoolprep',  name: '通学準備',       cards: ['ランドセル', '教科書', '筆箱'],                             score: 290, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'werewolf',    name: '狼男の変身',     cards: ['満月', '狼の牙', '伸びた爪'],                               score: 290, effect: { type: 'draw', n: 2 } },
     { id: 'tanabata',    name: '七夕の再会',     cards: ['織姫', '彦星', '天の川'],                                   score: 330, effect: { type: 'recover', mode: 'choice' } },
     { id: 'fourgods',    name: '四神',           cards: ['青龍', '朱雀', '白虎', '玄武'],                             score: 390, effect: { type: 'barrier' } },
     { id: 'apprentice',  name: '魔法使いの弟子', cards: ['魔法使い', '弟子', '魔法の杖'],                             score: 280, effect: { type: 'draw', n: 1 } },
-    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 230, effect: { type: 'searchAny' } },
+    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 230, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'witchcurry',  name: '魔女の特製カレー', cards: ['魔法の大釜', 'ご飯', 'カレールー'],                       score: 330, effect: { type: 'exchangeSelf', discard: 2, draw: 2 } },
     { id: 'flyingschool', name: '空飛ぶ通学',    cards: ['空飛ぶほうき', 'ランドセル'],                               score: 190, effect: { type: 'draw', n: 1 } },
     { id: 'fairysisters', name: '妖精の三姉妹',  cards: ['妖精', '花', '星'],                                         score: 330, effect: { type: 'draw', n: 2 } },
@@ -38,12 +38,13 @@
     { id: 'wagyu',       name: '日本三大和牛',   cards: ['松阪牛', '神戸牛', '近江牛'],                               score: 330, effect: { type: 'draw', n: 2 } },
     { id: 'summertriangle', name: '夏の大三角',  cards: ['デネブ', 'ベガ', 'アルタイル'],                             score: 330, effect: { type: 'takeFromTop', n: 3 } }
   ];
-  // TODO（正本未確定）：
-  // - 動物園の人気者：原文は「のぞく＋条件付きで奪う」の複合効果。deck-compositions.md 第4項の
-  //   「情報系に簡略化してから収録」に従い情報系に寄せたが、簡略化先の確定形は未定。
-  //   暫定で deck1 の情報系代表（キャンプ用品）と同じ peekOpponentHand とした。
-  // - ウサギとカメ：原文は「ドロー加速（条件付き）」で条件の内容が未定。暫定で draw 1 とした。
-  // - 魔法の箒と魔法使い：サーチ級の効果を原文どおり searchAny とした（格下げは未確定）。
+  // 完成効果の確定（2026-12-19、ChatGPT確定案を実装。scoring-v3-final.md 第6項に記録）：
+  // - 動物園の人気者：複合効果は採用せず、「相手の手札をすべて見る」
+  //   （peekOpponentHand）で確定（従来の暫定値のまま）
+  // - ウサギとカメ：「1枚ドロー、完成パターン数が相手より少なければ2枚」
+  //   （draw の nWhenBehind）で確定。自分の完成数はこのパターンを完成させた
+  //   直後の数で判定する
+  // - 魔法の箒と魔法使い：「上3枚から1枚獲得」（takeFromTop）に格下げして確定
 
   // ペット大集合の完成効果「山札から動物カードを1枚手札に加える」の対象。
   // このデッキ内の生き物カード（ペット大集合・ウサギとカメ・動物園の人気者の構成カード）。

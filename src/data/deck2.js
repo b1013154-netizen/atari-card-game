@@ -19,34 +19,34 @@
     { id: 'rpgparty',    name: 'RPGパーティー',   cards: ['剣士', '魔法使い', '僧侶', '弓使い'],                       score: 350, effect: { type: 'shield', n: 1 } },
     { id: 'heroarmor',   name: '勇者の装備一式', cards: ['剣', '盾', '兜', '鎧'],                                     score: 410, effect: { type: 'shield', n: 1, drawAfter: 1 } },
     { id: 'potion',      name: 'ポーション調合', cards: ['ハーブ', 'キノコ', '泉の水', '空き瓶'],                     score: 410, effect: { type: 'recover', mode: 'choice' } },
-    { id: 'summoning',   name: '召喚の儀式',     cards: ['魔法陣', 'ろうそく', '魔導書'],                             score: 380, effect: { type: 'searchAny' } },
+    { id: 'summoning',   name: '召喚の儀式',     cards: ['魔法陣', 'ろうそく', '魔導書'],                             score: 380, effect: { type: 'takeFromTop', n: 10 } },
     { id: 'dragontreasure', name: 'ドラゴンの巣の宝', cards: ['ドラゴンの卵', '金貨の山', '宝石'],                   score: 340, effect: { type: 'scoreAdd', n: 150 } },
-    { id: 'vampireweak', name: '吸血鬼の弱点セット', cards: ['ニンニク', '十字架', '聖水'],                           score: 370, effect: { type: 'shield', n: 1 } },
+    { id: 'vampireweak', name: '吸血鬼の弱点セット', cards: ['ニンニク', '十字架', '聖水'],                           score: 370, effect: { type: 'shield', n: 2 } },
     { id: 'werewolf',    name: '狼男の変身',     cards: ['満月', '狼の牙', '伸びた爪'],                               score: 330, effect: { type: 'draw', n: 2 } },
-    { id: 'phoenixrebirth', name: 'フェニックスの再生', cards: ['炎', '灰', '金の卵'],                               score: 300, effect: { type: 'recover', mode: 'random', drawAfter: 1 } },
+    { id: 'phoenixrebirth', name: 'フェニックスの再生', cards: ['炎', '灰', '金の卵'],                               score: 300, effect: { type: 'recover', mode: 'random', usableOnly: true, drawAfter: 1 } },
     { id: 'timedoor',    name: '時空の扉',       cards: ['古い鍵', '大きな扉', '砂時計'],                             score: 330, effect: { type: 'draw', n: 1 } },
     { id: 'fourgods',    name: '四神',           cards: ['青龍', '朱雀', '白虎', '玄武'],                             score: 400, effect: { type: 'barrier' } },
     { id: 'phoenix',     name: '不死鳥の復活',   cards: ['灰', 'フェニックス'],                                       score: 240, effect: { type: 'recover', mode: 'choice' } },
     { id: 'herogear',    name: '勇者の装備',     cards: ['勇者', '聖剣', '聖なる盾'],                                 score: 260, effect: { type: 'shield', n: 1 } },
     { id: 'adventurers', name: '冒険者パーティー', cards: ['戦士', '魔法使い', '僧侶', '盗賊'],                       score: 340, effect: { type: 'draw', n: 2 } },
     { id: 'dragonbirth', name: 'ドラゴンの誕生', cards: ['ドラゴンの卵', '幼竜', '成竜'],                             score: 260, effect: { type: 'draw', n: 2 } },
-    { id: 'fourattributes', name: '四大属性魔法', cards: ['炎魔法', '水魔法', '風魔法', '土魔法'],                     score: 370, effect: { type: 'draw', n: 2 } },
+    { id: 'fourattributes', name: '四大属性魔法', cards: ['炎魔法', '水魔法', '風魔法', '土魔法'],                     score: 370, effect: { type: 'drawThenDiscard', draw: 3, discard: 1 } },
     { id: 'gattai',      name: '五体合体ロボ',   cards: ['頭部付き胴体', '右腕', '左腕', '右脚', '左脚'],             score: 430, effect: { type: 'scoreAdd', n: 150 } },
-    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 250, effect: { type: 'searchAny' } },
+    { id: 'broomwizard', name: '魔法の箒と魔法使い', cards: ['魔法使い', '魔法の箒'],                                 score: 250, effect: { type: 'takeFromTop', n: 3 } },
     { id: 'dragonslayer', name: 'ドラゴン討伐',  cards: ['勇者', '聖剣', '成竜'],                                     score: 210, effect: { type: 'draw', n: 2 } },
     { id: 'magiclibrary', name: '魔法の図書館', cards: ['本', '魔法のランプ', '魔法の鍵', '魔法使い'],                 score: 380, effect: { type: 'draw', n: 2 } },
     { id: 'dragonhatch', name: 'ドラゴンの孵化', cards: ['ドラゴンの卵', '炎', '竜の鱗'],                             score: 290, effect: { type: 'discardOpponentRandom', n: 1 } }
   ];
-  // TODO（正本未確定）：
-  // - 吸血鬼の弱点セット：原文は「相手が直前に完成させたパターンの効果を打ち消す」。打ち消しを系統に
-  //   追加するかシールド形式に寄せるかは仕様差し替え時の未決事項（deck-compositions.md 第4項）のため、
-  //   暫定で shield 1 に寄せた。
-  // - フェニックスの再生：原文は「自分の捨て札をすべて山札に戻して切り直し、1枚引く」（リセット系）。
-  //   エンジンに該当する効果タイプがないため、暫定で「ランダム回収＋1枚引く」に寄せた。
-  // - 勇者の装備／冒険者パーティー／ドラゴンの誕生／四大属性魔法：完成効果は正本で未定
-  //   （scoring-v3-final.md 第6項の「効果未定パターン」）。テーマ連想で暫定の効果を置いた。
-  // - 召喚の儀式／魔法の箒と魔法使い：サーチ級の効果を原文どおり searchAny とした。
-  //   「上10枚から選ぶ」等への格下げは検討課題のまま未確定（deck-compositions.md 第4項）。
+  // 完成効果の確定（2026-12-19、ChatGPT確定案を実装。scoring-v3-final.md 第6項に記録）：
+  // - 勇者の装備＝シールド1つ／冒険者パーティー＝2枚ドロー／ドラゴンの誕生＝2枚ドロー
+  //   （いずれも従来の暫定値のまま確定）
+  // - 四大属性魔法＝3枚引いて1枚捨てる（drawThenDiscard）に確定
+  // - 吸血鬼の弱点セット：原文の「相手の直前の完成効果を打ち消す」は系統を追加せず、
+  //   シールド2つで確定
+  // - フェニックスの再生：原文のリセット形は採用せず、「使用可能な捨て札をランダム回収
+  //   1枚＋1枚ドロー」で確定。回収対象がなければ回収のみ不発でドローは実行する
+  // - 召喚の儀式＝上10枚から1枚獲得／魔法の箒と魔法使い＝上3枚から1枚獲得
+  //   （searchAny から takeFromTop へ格下げして確定）
 
   // カード個別効果（docs/card-effects.md 第4項、デッキ2登場分60種）。表記は deck1.js と同じ。
   var cardEffects = {
