@@ -17,5 +17,17 @@ window.AgariCardArt = {
   "猫": "art/deck1/neko.webp",
   "ウサギ": "art/deck1/usagi.webp",
   "猿": "art/deck1/saru.webp",
-  "キジ": "art/deck1/kiji.webp"
+  "キジ": "art/deck1/kiji.webp",
+  // デッキ1 バッチA（自然・天気・文具）— 傘・虹・太陽・バッタは再生成中
+  "草": "art/deck1/kusa.webp",
+  "カエル": "art/deck1/kaeru.webp",
+  "ヘビ": "art/deck1/hebi.webp",
+  "タカ": "art/deck1/taka.webp",
+  "雨": "art/deck1/ame.webp",
+  "桜": "art/deck1/sakura.webp",
+  "ひまわり": "art/deck1/himawari.webp",
+  "紅葉": "art/deck1/momiji.webp",
+  "雪": "art/deck1/yuki.webp",
+  "鉛筆": "art/deck1/enpitsu.webp",
+  "消しゴム": "art/deck1/keshigomu.webp"
 };
