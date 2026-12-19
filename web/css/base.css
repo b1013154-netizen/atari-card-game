@@ -1,0 +1,40 @@
+/* css/base.css ― 土台：リセット、body、ヘッダー、共通ボタンの基礎。
+   読み込み順 base → settings → battle → components は元の style.css の
+   カスケード順そのもので、4ファイルの連結が元の並びと一致する。 */
+/* あがりカードゲーム 画面スタイル
+   リデザイン（ui-redesign-spec.md）：iPhone縦画面ファースト。
+   ゾーン順＝ステータスバー／相手／中央／進捗サマリ帯／スペシャル棚／手札／アクションドック。
+   色の役割：橙＝今押せる主要アクション、緑＝上がり・完成、金＝数字。 */
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+/* iOS Safari の自動テキスト拡大（レイアウト幅を広げて見切れの原因になる）を止める */
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background: #20303c;
+  color: #f2f0e9;
+  font-size: 14px;
+}
+/* ヘッダーは設定画面でのみ表示（仕様4-1） */
+.app-header { padding: 14px 20px 4px; }
+.app-header h1 { margin: 0; font-size: 22px; }
+.tagline { margin: 4px 0 0; color: #b9c6cf; font-size: 13px; }
+body:not([data-screen="screen-setup"]) .app-header { display: none; }
+.screen { padding: 12px 20px 28px; }
+.screen h2 { font-size: 18px }
+
+/* ===== 共通ボタン ===== */
+button {
+  font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px;
+  border: 1px solid #6d8595; background: #385263; color: #f2f0e9; cursor: pointer;
+  min-height: 40px;
+}
+button:hover:not(:disabled) { background: #446478; }
+button:disabled { opacity: 0.45; cursor: default; }
+button.primary { background: #b96a1e; border-color: #d98d3a; }
+button.primary:hover:not(:disabled) { background: #cf7d2a; }
+button.big { font-size: 16px; padding: 10px 22px; }
+.row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.hint { color: #b9c6cf; font-size: 13px; margin: 4px 0 0; }
+.error { color: #ffb3a3; font-size: 14px; }
