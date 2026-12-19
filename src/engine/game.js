@@ -71,15 +71,31 @@
     return !!e && e.ruleViolation === true;
   }
 
-  function floor10(x) { return Math.floor(x / 10) * 10; }
+  // 端数処理（改訂3 Q-08）：割合計算は、その計算をした時点で小数点以下を切り捨てる。
+  // 10点単位への切り捨て（旧 floor10）は改訂3に反するため廃止（R-02）。
 
   // ===== マッチ生成 =====
-  // config: { mode:'simple'|'advanced', choiceDraw:bool（既定true）, rounds:number | length:'quick'|'short'|'standard',
+  // config: { mode:'simple'|'advanced', choiceDraw:bool（既定true）, length:'quick'|'short'|'standard',
   //           deckId:'deck1', seed:number }
   // スペシャルは開始APIでは指定できない（常に候補プールからランダム配布。H-03）。
-  // 自選・強制配布は開始後に setSpecials（検証つき）で行う。
+  // 上級版の自選は setup フェイズ専用の chooseSpecials で行う（R-04）。
+  // 任意ラウンド数は製品機能にしない（Q-17）。自由設定はテスト専用API
+  // createMatchForTest に分離した（R-09）。
   function createMatch(config) {
     config = config || {};
+    if (config.rounds != null) {
+      throw ruleError('createMatch: rounds is not a product option; use length ' +
+        '(custom rounds are test-only: createMatchForTest)');
+    }
+    return buildMatch(config, false);
+  }
+
+  // テスト専用API：任意ラウンド数（1〜10）を許可する。製品UIからは呼ばない。
+  function createMatchForTest(config) {
+    return buildMatch(config || {}, true);
+  }
+
+  function buildMatch(config, allowCustomRounds) {
     var deckData = root.Agari.decks[config.deckId || 'deck1'];
     if (!deckData) throw new Error('unknown deck: ' + config.deckId);
     var mode = config.mode || 'simple';
@@ -90,11 +106,9 @@
     }
     // 入力検証（M-05）：不正なラウンド数と、モード／デッキ別に無効な試合長を拒否する
     var rounds;
-    if (config.rounds != null) {
-      // TODO: 上限10は暫定の安全ガード（正本の試合長は最大5ラウンド）。
-      // カスタムラウンド数を正式に認めるかは仕様確認待ち。
+    if (allowCustomRounds && config.rounds != null) {
       if (!Number.isInteger(config.rounds) || config.rounds < 1 || config.rounds > 10) {
-        throw ruleError('createMatch: invalid rounds ' + config.rounds);
+        throw ruleError('createMatchForTest: invalid rounds ' + config.rounds);
       }
       rounds = config.rounds;
     } else {
@@ -128,6 +142,7 @@
       deck: [],
       discardPile: [],
       cards: {},          // instanceId -> カード名
+      spentInstances: {}, // このラウンドに完成・効果へ使用済みのインスタンス（ラウンド全体で管理。R-01/Q-16）
       instanceSeq: 0,
       totalInstances: 0,  // コピー機で増えた分も含む総数（不変条件チェック用）
       reshuffled: false,
@@ -147,6 +162,10 @@
 
     dealSpecials(state);
     startRound(state);
+    // スペシャルの確定タイミングは状態遷移として固定する（R-04）：
+    // setup → draw → action → roundEnd。上級版の自選（chooseSpecials）は
+    // setup フェイズの間だけ可能で、最初のドローで setup は閉じる。
+    state.phase = 'setup';
     return state;
   }
 
@@ -154,8 +173,10 @@
     return {
       hand: [],
       completed: [],       // { patternId, cardIds, baseScore, addBonus, halved }
-      effectUsedIds: [],   // このラウンドにカード効果で使ったインスタンス（H-02。再充当・再発動不可）
-      completedCardIds: [],// このラウンドに完成へ充当したインスタンス（別パターンへ再充当不可）
+      // 使用済みインスタンスの正本は state.spentInstances（ラウンド全体。R-01）。
+      // 以下2つは「誰が使ったか」のプレイヤー別記録として併せて保持する。
+      effectUsedIds: [],   // このプレイヤーがカード効果で使ったインスタンス（H-02）
+      completedCardIds: [],// このプレイヤーが完成へ充当したインスタンス
       shields: [],         // { temporary:bool, setTurnSeq:number }
       specials: [],        // { id, used }
       roundCardPoints: 0,  // カード効果「点数」の累計
@@ -199,9 +220,22 @@
     }
   }
 
-  // 検証つきのスペシャル差し替え（H-03）。
-  // 通常のマッチ開始（createMatch）は外部指定を受け付けず常にランダム配布とし、
-  // 上級版UIの自選やテスト用の強制配布は、開始APIと分けたこの関数経由でのみ行う。
+  // 製品API：上級版のスペシャル自選（R-04）。
+  // setup フェイズの間だけ呼べる。シンプル版はランダム配布のみで自選は不可
+  // （開始後の選び直しも setup が閉じるため不可）。
+  function chooseSpecials(state, playerIndex, ids) {
+    if (state.config.mode !== 'advanced') {
+      throw ruleError('chooseSpecials: simple mode deals specials randomly');
+    }
+    if (state.phase !== 'setup') {
+      throw ruleError('chooseSpecials: only allowed during the setup phase');
+    }
+    var checked = validateSpecialSelection(ids, specialPoolFor(state));
+    state.players[playerIndex].specials = checked.map(function (id) { return { id: id, used: false }; });
+  }
+
+  // テスト専用API：スペシャルの強制配布（H-03で開始APIから分離。R-04で位置づけを明示）。
+  // 製品UIからは呼ばない。上級版の自選は chooseSpecials（setup フェイズのみ）を使う。
   // provided: { 0:[id...], 1:[id...] }（片方だけでもよい）。
   // 検証は両方分を先に行い、不正なら例外を投げて状態を変えない。
   // 使用済みスペシャルがあるマッチでは呼べない（使用状態の巻き戻し防止）。
@@ -224,6 +258,7 @@
   function startRound(state) {
     var deckData = state.deckData;
     state.cards = {}; // 前ラウンドのインスタンス情報を持ち越さない（L-01）
+    state.spentInstances = {}; // 使用済み記録はラウンド単位（R-01）
     // 山札構築：通常カード各2枚／共有カード（複数パターンに属するカード）各3枚（spec-v3 第2項）
     var membership = {};
     deckData.patterns.forEach(function (pat) {
@@ -335,6 +370,18 @@
 
   function namesOf(state, ids) {
     return ids.map(function (id) { return state.cards[id]; });
+  }
+
+  // 使用済みインスタンスの管理（R-01／Q-16）。
+  // 完成・効果のどちらに使った物理カードも、そのラウンド中は「消費済み」として
+  // ラウンド全体で一元管理する。所有者が変わっても（回収・交換等で相手の手札に
+  // 移っても）再利用はできない。全ての判定経路はこの2関数を通すこと。
+  function markSpent(state, instanceId) {
+    state.spentInstances[instanceId] = true;
+  }
+
+  function isSpentInstance(state, instanceId) {
+    return !!state.spentInstances[instanceId];
   }
 
   // ===== 選択コールバック =====
@@ -1062,10 +1109,15 @@
 
   // 手札にあるパターンの不足構成カード名一覧。
   // requireProgress=true の場合は「構成カードを1枚以上持っているパターン」に限る（召喚陣）。
+  // 使用済みインスタンス（R-01）は宣言に使えないため「持っている」数には数えない
+  // （召喚陣の不足カード判定もこの基準に統一する）。
   function missingComponentNames(state, p, requireProgress) {
     var pl = state.players[p];
     var handNames = {};
-    pl.hand.forEach(function (id) { handNames[state.cards[id]] = (handNames[state.cards[id]] || 0) + 1; });
+    pl.hand.forEach(function (id) {
+      if (isSpentInstance(state, id)) return;
+      handNames[state.cards[id]] = (handNames[state.cards[id]] || 0) + 1;
+    });
     var out = {};
     state.deckData.patterns.forEach(function (pat) {
       var haveAny = pat.cards.some(function (nm) { return handNames[nm] > 0; });
@@ -1095,8 +1147,8 @@
   // 共有カードは「1枚は同時に1パターンにのみ充当」が前提で、インスタンス単位で照合するため
   // 同じ物理カードを2パターンに二重充当することは構造的にできない。
   // 同じパターンは同一プレイヤーにつき1ラウンド1回まで（2026-12-19 決定。上がりは異なる3パターン）。
-  // このラウンドに効果で使ったインスタンスと、完成へ充当済みのインスタンスは、
-  // 回収して手札に戻っていても宣言には使えない（H-02）。
+  // このラウンドに使用済みのインスタンス（完成・効果のどちらで使ったか、誰が
+  // 使ったかを問わない。R-01/Q-16）は、回収して手札に戻っていても宣言には使えない（H-02）。
   function matchDeclaration(state, p, pattern, cardIds) {
     var pl = state.players[p];
     if (pl.completed.some(function (r) { return r.patternId === pattern.id; })) return { ok: false };
@@ -1105,8 +1157,7 @@
     var seen = {};
     for (var i = 0; i < cardIds.length; i++) {
       if (!handSet[cardIds[i]] || seen[cardIds[i]]) return { ok: false };
-      if (pl.effectUsedIds.indexOf(cardIds[i]) >= 0) return { ok: false };
-      if (pl.completedCardIds.indexOf(cardIds[i]) >= 0) return { ok: false };
+      if (isSpentInstance(state, cardIds[i])) return { ok: false };
       seen[cardIds[i]] = true;
     }
     var provided = multisetOf(namesOf(state, cardIds));
@@ -1143,7 +1194,48 @@
   }
 
   // ===== アクション適用 =====
+  // アクションの原子性（R-03）：適用前に状態を複製し、例外が発生したら
+  // 手札・山札・使用回数・完成数・乱数状態を含めてアクション前の状態へ戻す。
+  // 効果解決中の選択キャンセル（Q-18）もこの仕組みで実現する：選択が確定する
+  // 前であれば、decide コールバックが例外を投げることで状態と乱数を巻き戻せる。
+  // deckData と ModeConfig は共有の読み取り専用参照なので複製せず保持する。
+  function cloneForRollback(state, v) {
+    if (v === state.deckData || v === MODES.simple || v === MODES.advanced) return v;
+    if (Array.isArray(v)) {
+      return v.map(function (x) { return cloneForRollback(state, x); });
+    }
+    if (v && typeof v === 'object') {
+      var o = {};
+      Object.keys(v).forEach(function (k) { o[k] = cloneForRollback(state, v[k]); });
+      return o;
+    }
+    return v;
+  }
+
+  function snapshotState(state) {
+    var snap = {};
+    Object.keys(state).forEach(function (k) { snap[k] = cloneForRollback(state, state[k]); });
+    return snap;
+  }
+
+  function restoreState(state, snap) {
+    Object.keys(state).forEach(function (k) {
+      if (!Object.prototype.hasOwnProperty.call(snap, k)) delete state[k];
+    });
+    Object.keys(snap).forEach(function (k) { state[k] = snap[k]; });
+  }
+
   function applyAction(state, action, decide) {
+    var snap = snapshotState(state);
+    try {
+      return applyActionInternal(state, action, decide);
+    } catch (e) {
+      restoreState(state, snap);
+      throw e;
+    }
+  }
+
+  function applyActionInternal(state, action, decide) {
     if (state.phase === 'matchEnd' || state.phase === 'roundEnd') {
       throw ruleError('round/match already ended');
     }
@@ -1151,7 +1243,7 @@
     var pl = state.players[p];
     switch (action.type) {
       case 'draw': {
-        if (state.phase !== 'draw') throw ruleError('draw: not in draw phase');
+        if (state.phase !== 'draw' && state.phase !== 'setup') throw ruleError('draw: not in draw phase');
         var wantMixed = state.config.choiceDraw && action.choice === 'mixed';
         if (action.choice === 'mixed' && !state.config.choiceDraw) {
           throw ruleError('draw: choice draw is OFF');
@@ -1189,7 +1281,8 @@
         if (match.useWild) ts.wildArmed = false;
         action.cardIds.forEach(function (id) {
           moveHandToDiscard(state, p, id);
-          pl.completedCardIds.push(id); // 充当済みはこのラウンド中、別パターンへ再充当できない
+          markSpent(state, id); // 消費済みとしてラウンド全体で管理する（R-01/Q-16）
+          pl.completedCardIds.push(id); // プレイヤー別の充当記録
         });
         var rec = {
           patternId: pattern.id,
@@ -1230,9 +1323,10 @@
         checkEffectFrame(state, 'card');
         var instId = action.cardId;
         if (pl.hand.indexOf(instId) < 0) throw ruleError('cardEffect: card not in hand');
-        // 効果使用済みのインスタンスは、回収して戻ってきても同じラウンドでは再発動できない（H-02）
-        if (pl.effectUsedIds.indexOf(instId) >= 0) {
-          throw ruleError('cardEffect: this instance was already used for an effect this round');
+        // 使用済みのインスタンスは、回収して戻ってきても同じラウンドでは再発動できない（H-02）。
+        // 判定はラウンド全体の消費済み管理で行う（相手が使ったインスタンスも同様。R-01/Q-16）。
+        if (isSpentInstance(state, instId)) {
+          throw ruleError('cardEffect: this instance was already used this round');
         }
         var cardName = state.cards[instId];
         var def = state.deckData.cardEffects[cardName];
@@ -1246,7 +1340,8 @@
           effect = def.effect;
         }
         moveHandToDiscard(state, p, instId); // 使ったカードは捨てる（使い切り）
-        pl.effectUsedIds.push(instId); // 使用済みとして記録する（H-02）
+        markSpent(state, instId); // 消費済みとしてラウンド全体で管理する（R-01/Q-16）
+        pl.effectUsedIds.push(instId); // プレイヤー別の使用記録（H-02）
         state.turnState.cardEffectsUsed++;
         log(state, 'カード効果を使った：' + cardName);
         resolveEffect(state, p, effect, { usedCardName: cardName }, decide);
@@ -1325,15 +1420,21 @@
     // ラウンド終了時ではなく「次の自分のターン開始時」に手札へ回収する。
     // 記録時点から所在が変わっている場合は、捨て札にある場合のみ戻す。
     // 回収の機会は1ラウンドに1回だけ（戻した後に再度記録はしない）。
+    // 回収の時点で手札が上限14枚に達している場合は回収できない（改訂3細則・R-06）。
+    // その場合は対象カードは捨て札に残り、記録も保持して次のターン開始時に再試行する。
     if (pl.flags.insuranceCard) {
       var insIdx = state.discardPile.indexOf(pl.flags.insuranceCard);
-      if (insIdx >= 0) {
-        state.discardPile.splice(insIdx, 1);
-        pl.hand.push(pl.flags.insuranceCard);
-        log(state, '保険証：捨てさせられたカードが手札に戻った');
+      if (insIdx >= 0 && pl.hand.length >= HAND_LIMIT) {
+        log(state, '保険証：手札が上限のため回収できなかった');
+      } else {
+        if (insIdx >= 0) {
+          state.discardPile.splice(insIdx, 1);
+          pl.hand.push(pl.flags.insuranceCard);
+          log(state, '保険証：捨てさせられたカードが手札に戻った');
+        }
+        pl.flags.insuranceClaimed = true;
+        pl.flags.insuranceCard = null;
       }
-      pl.flags.insuranceClaimed = true;
-      pl.flags.insuranceCard = null;
     }
     state.turnState = {
       declarationsUsed: 0,
@@ -1361,8 +1462,18 @@
       case 'searchDeckTop':
         return state.deck.length > 0;
       case 'searchMissing':
-      case 'searchMissingTop':
         return state.deck.length > 0 && missingComponentNames(state, p, true).length > 0;
+      case 'searchMissingTop': {
+        // 召喚陣（Q-19／R-08）：使用可否は常時公開せず、使用操作の時点で
+        // 山札の上10枚に対象（不足している構成カード）があるかを確認する。
+        // UIはこの判定を事前の使用可否表示に使わないこと。
+        if (state.deck.length === 0) return false;
+        var missingTop = missingComponentNames(state, p, true);
+        if (missingTop.length === 0) return false;
+        return topCards(state, effect.n || 10).some(function (id) {
+          return missingTop.indexOf(state.cards[id]) >= 0;
+        });
+      }
       case 'searchAnimal':
         return state.deck.some(function (id) {
           return state.deckData.animalCards.indexOf(state.cards[id]) >= 0;
@@ -1378,6 +1489,16 @@
   function specialUsable(state, p, sdef) {
     var pl = state.players[p];
     var opp = state.players[opponentOf(p)];
+    // 物まね芸人（R-07）：コピー元の使用条件をコピー側が満たさない場合は、
+    // 消費せずに使用自体を拒否する（解決側の不発処理は保険として残す）。
+    // 物まね芸人同士のコピーもここで弾く。
+    if (sdef.effect && sdef.effect.type === 'mimic') {
+      var srcIdM = state.lastSpecialUsedBy[opponentOf(p)];
+      if (!srcIdM) return false;
+      var srcM = root.Agari.specials.byId[srcIdM];
+      if (!srcM || (srcM.effect && srcM.effect.type === 'mimic')) return false;
+      if (!specialUsable(state, p, srcM)) return false;
+    }
     // 大食い選手権は「このターン完成宣言できない」が代償のため、
     // 完成宣言した後では使えない（M-02）
     if (sdef.effect && sdef.effect.type === 'drawNoDeclare' &&
@@ -1424,12 +1545,14 @@
   //   4. 小計：3にカード効果の点数を加える
   //   5. 上がった側は上がりボーナス（優勝トロフィーで2倍、大入り袋で+30%）を最後に足す。
   //      上がれなかった側・流れ時は、上がりボーナス以外の小計全体に途中点50%を適用する。
+  // 端数処理（改訂3 Q-08／R-02）：割合計算はその都度、小数点以下を切り捨てる
+  // （例：250点の半減＝125点、250点への金庫+10%＝+25点、125点の途中点50%＝62点）。
   function computeRoundScore(state, p, agariPlayer) {
     var pl = state.players[p];
     var patternSum = 0;
     pl.completed.forEach(function (rec) {
-      // 1. 基礎点（半減は素のパターン点にだけ掛ける）
-      var base = rec.halved ? floor10(rec.baseScore / 2) : rec.baseScore;
+      // 1. 基礎点（半減は素のパターン点にだけ掛け、小数点以下切り捨て）
+      var base = rec.halved ? Math.floor(rec.baseScore / 2) : rec.baseScore;
       // 2. パターン加点
       patternSum += base + rec.addBonus;
     });
@@ -1437,8 +1560,8 @@
       patternSum += pl.flags.pointCard.per * pl.flags.pointCard.count;
     }
     if (pl.flags.vault) {
-      // 3. 割合加点（金庫：完成パターン点合計の+10%。v3割合型）
-      patternSum += floor10(patternSum * 0.1);
+      // 3. 割合加点（金庫：完成パターン点合計の+10%。小数点以下切り捨て）
+      patternSum += Math.floor(patternSum * 0.1);
     }
     // 4. 小計
     var subtotal = patternSum + pl.roundCardPoints;
@@ -1447,11 +1570,11 @@
       var bonus = state.deckData.agariBonus;
       var baseBonus = bonus;
       if (pl.flags.trophy) bonus *= 2;
-      if (pl.flags.ooiri) bonus += Math.floor(baseBonus * 0.3); // 大入り袋：ボーナスの+30%（v3割合型）
+      if (pl.flags.ooiri) bonus += Math.floor(baseBonus * 0.3); // 大入り袋：ボーナスの+30%（小数点以下切り捨て）
       return { patternSum: patternSum, subtotal: subtotal, bonus: bonus, total: subtotal + bonus };
     }
-    // 上がれなかった側・流れ時：途中点50%（10点未満切り捨て）
-    var half = floor10(subtotal / 2);
+    // 上がれなかった側・流れ時：途中点50%（小数点以下切り捨て）
+    var half = Math.floor(subtotal / 2);
     return { patternSum: patternSum, subtotal: subtotal, bonus: 0, total: half };
   }
 
@@ -1523,21 +1646,24 @@
   }
 
   // パターンごとの進捗。公開情報＋自分の手札だけで計算する（相手の手札は使わない）。
-  // have/missing は「宣言に使えるインスタンス」（効果使用済み・充当済みを除く）で数える（H-02）。
-  // availability は完成可否の段階表示（2026-12-19 決定）：
+  // have/missing は「宣言に使えるインスタンス」（使用済みを除く）で数える（H-02／R-01）。
+  // availability は完成可否の段階表示（2026-12-19 決定。R-12で完了済みを分離）：
+  //   'completed'   … 完成済み（同じパターンは1ラウンド1回まで）
   //   'completable' … 完成可能（今すぐ宣言できる）
-  //   'hard'        … 入手困難（引くだけでは足りず、捨て札の回収やリシャッフルが必要）
-  //   'impossible'  … 完成不可（回収手段を含めても足りないことが確定。完了済みもここ）
+  //   'hard'        … 入手困難（引くだけでは足りず、回収・代替手段が必要）
+  //   'impossible'  … 完成不可（回収・代替手段を含めても足りないことが確定した場合のみ）
   //   'open'        … 通常の進行中（段階表示の対象外。「あと◯枚」表示を使う）
-  // 完成不可の判定は、不足カードの残りコピーが「山札＋相手の手札（所在不明）」と
-  // 「回収で戻せる捨て札」を合わせても足りない場合に限る。相手の手札の中身や
-  // 山札の並びなど非公開情報は使わない。
+  // 完成不可の判定（R-05）：回収・代替手段として、捨て札のリシャッフル（未使用の
+  // 延長戦を含む）、回収系スペシャル／カード効果、選択ドロー（捨て札の一番上）、
+  // コピー機（手札にある同名カードの複製）、オールマイティ券・粘土（不足1枚分の
+  // 代替）をすべて見込む。厳密に不能と確定できない場合は 'hard' に倒す。
+  // 相手の手札の中身や山札の並びなど非公開情報は使わない（所在不明ゾーンは
+  // 「山札＋相手の手札」の合算として扱う）。
+  // 上級版では各パターンに breakdown（不足カードごとの残り枚数内訳：
+  // 所在不明ゾーン／捨て札／自分の手札の使用可能分）を付ける（R-05）。
   function patternStatus(state, p) {
     var pl = state.players[p];
-    var spent = {};
-    pl.effectUsedIds.forEach(function (id) { spent[id] = true; });
-    pl.completedCardIds.forEach(function (id) { spent[id] = true; });
-    var eligibleNames = namesOf(state, pl.hand.filter(function (id) { return !spent[id]; }));
+    var eligibleNames = namesOf(state, pl.hand.filter(function (id) { return !isSpentInstance(state, id); }));
     var membership = {};
     state.deckData.patterns.forEach(function (pat) {
       pat.cards.forEach(function (nm) { membership[nm] = (membership[nm] || 0) + 1; });
@@ -1548,12 +1674,34 @@
       discardCount[nm] = (discardCount[nm] || 0) + 1;
     });
     var handCount = {}; // 自分の手札にある全インスタンス（使用済み含む）
+    var eligibleCount = {}; // 自分の手札のうち宣言に使えるインスタンス
     pl.hand.forEach(function (id) {
       var nm = state.cards[id];
       handCount[nm] = (handCount[nm] || 0) + 1;
+      if (!isSpentInstance(state, id)) eligibleCount[nm] = (eligibleCount[nm] || 0) + 1;
     });
-    var recoveryPossible = !state.reshuffled || state.extraReshuffleAvailable ||
+    // リシャッフルで捨て札を戻せるか（未使用の延長戦による追加リシャッフルも含む）
+    var reshufflePossible = !state.reshuffled || state.extraReshuffleAvailable ||
+      pl.specials.some(function (s) { return !s.used && s.id === 'enchosen'; });
+    var recoveryPossible = reshufflePossible ||
       hasRecoverAccess(state, p, membership, discardCount, handCount);
+    // 選択ドローで直接拾えるのは捨て札の一番上の1枚だけ
+    var topDiscardName = state.discardPile.length > 0
+      ? state.cards[state.discardPile[state.discardPile.length - 1]] : null;
+    // コピー機：手札にある同名カードを複製できる（未使用の場合）
+    var hasCopyMachine = pl.specials.some(function (s) {
+      if (s.used) return false;
+      var def = root.Agari.specials.byId[s.id];
+      return def && def.effect.type === 'copyCard';
+    });
+    // 代替手段（オールマイティ券・粘土）：パターン全体で不足1枚分まで代替できる
+    var hasSubstitute = pl.specials.some(function (s) {
+      if (s.used) return false;
+      var def = root.Agari.specials.byId[s.id];
+      return def && (def.effect.type === 'wildSubstitute' || def.effect.type === 'joker');
+    }) || !!(state.turnState && state.current === p &&
+      (state.turnState.wildArmed || state.turnState.jokerArmed));
+    var advanced = state.config.mode === 'advanced';
     return state.deckData.patterns.map(function (pat) {
       var rest = pat.cards.slice();
       var have = [];
@@ -1563,24 +1711,42 @@
       });
       var completedCount = pl.completed.filter(function (r) { return r.patternId === pat.id; }).length;
       var availability;
+      var breakdown = null;
       if (completedCount > 0) {
-        availability = 'impossible'; // 同じパターンは1ラウンド1回まで
+        availability = 'completed'; // 完成済みは完成不可とは別分類（R-12）
       } else if (rest.length === 0) {
         availability = 'completable';
       } else {
         var need = multisetOf(rest);
-        var impossible = false, hard = false;
+        var shortfall = 0, hard = false;
+        breakdown = [];
         Object.keys(need).forEach(function (nm) {
           var total = (membership[nm] || 0) >= 2 ? 3 : 2;
           var unknownZone = total - (discardCount[nm] || 0) - (handCount[nm] || 0);
           if (unknownZone < 0) unknownZone = 0;
-          var obtainable = unknownZone + (recoveryPossible ? (discardCount[nm] || 0) : 0);
-          if (obtainable < need[nm]) impossible = true;
-          else if (unknownZone < need[nm]) hard = true;
+          var fromDiscard = recoveryPossible ? (discardCount[nm] || 0)
+            : (state.config.choiceDraw && topDiscardName === nm
+              ? Math.min(1, discardCount[nm] || 0) : 0);
+          var copyBonus = (hasCopyMachine && (eligibleCount[nm] || 0) > 0) ? 1 : 0;
+          var obtainable = unknownZone + fromDiscard + copyBonus;
+          if (obtainable < need[nm]) shortfall += need[nm] - obtainable;
+          else if (unknownZone + copyBonus < need[nm]) hard = true;
+          breakdown.push({
+            name: nm,
+            need: need[nm],
+            unknown: unknownZone,
+            discard: discardCount[nm] || 0,
+            inHand: eligibleCount[nm] || 0
+          });
         });
-        availability = impossible ? 'impossible' : (hard ? 'hard' : 'open');
+        if (shortfall > 0) {
+          // 不足が合計1枚分だけで代替手段が残っていれば、不能とは確定できない
+          availability = (shortfall === 1 && hasSubstitute) ? 'hard' : 'impossible';
+        } else {
+          availability = hard ? 'hard' : 'open';
+        }
       }
-      return {
+      var entry = {
         patternId: pat.id,
         name: pat.name,
         score: pat.score,
@@ -1590,6 +1756,8 @@
         completedCount: completedCount,
         availability: availability
       };
+      if (advanced) entry.breakdown = breakdown;
+      return entry;
     });
   }
 
@@ -1610,12 +1778,10 @@
     return ids;
   }
 
-  // 宣言に使えるインスタンス（効果使用済み・充当済みを除いた手札）
+  // 宣言に使えるインスタンス（使用済みを除いた手札。判定はラウンド全体の管理で統一。R-01）
   function declarationEligibleIds(state, p) {
     var pl = state.players[p];
-    return pl.hand.filter(function (id) {
-      return pl.effectUsedIds.indexOf(id) < 0 && pl.completedCardIds.indexOf(id) < 0;
-    });
+    return pl.hand.filter(function (id) { return !isSpentInstance(state, id); });
   }
 
   // 完成可能なパターンについて、宣言に使うインスタンスの割り当てを1つ返す。
@@ -1633,7 +1799,13 @@
   // 戻り値：[{ patternId, cardIds, usesJoker, usesWild, score }]
   // 粘土（ワイルド）／オールマイティ券（ジョーカー）が武装されている場合は、
   // それらを使う候補も含める。同一パターンの2回目と使用済みインスタンスは含めない。
+  // フェイズ・手番・残り宣言回数の検証（R-10）：宣言できる状態でなければ空配列を返す
+  // （相手のターン・宣言済みで回数を使い切った後・ラウンド終了後など）。
   function listLegalDeclarations(state, p) {
+    if (state.phase !== 'action' || state.current !== p) return [];
+    var tsCheck = state.turnState;
+    if (!tsCheck || tsCheck.noDeclare ||
+        tsCheck.declarationsUsed >= 1 + tsCheck.extraDeclarations) return [];
     var pl = state.players[p];
     var eligible = declarationEligibleIds(state, p);
     var ts = state.turnState;
@@ -1707,6 +1879,7 @@
     SHIELD_LIMIT: SHIELD_LIMIT,
     roundsFor: roundsFor,
     createMatch: createMatch,
+    createMatchForTest: createMatchForTest,
     nextRound: nextRound,
     applyAction: applyAction,
     patternStatus: patternStatus,
@@ -1716,7 +1889,9 @@
     specialUsable: specialUsable,
     barrierActive: barrierActive,
     isRuleViolation: isRuleViolation,
+    isSpentInstance: isSpentInstance,
     validateSelection: validateSelection,
+    chooseSpecials: chooseSpecials,
     setSpecials: setSpecials,
     computeRoundScore: computeRoundScore,
     computeMatchResult: computeMatchResult

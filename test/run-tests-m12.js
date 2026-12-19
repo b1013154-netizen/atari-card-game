@@ -168,7 +168,7 @@ console.log('=== declarations ===');
   }, 'declare: same instance twice');
 
   // 3つの異なるパターンを完成させると、その場でラウンドが終わる（上がり）
-  var st2 = game.createMatch({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 62, rounds: 2 });
+  var st2 = game.createMatchForTest({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 62, rounds: 2 });
   var me = st2.current;
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   ['ご飯', '味噌汁', '焼き魚'].forEach(function (nm) { giveCard(st2, me, nm); });
@@ -200,8 +200,9 @@ console.log('=== declarations ===');
   check(game.findDeclaration(st3, p3, 'washoku') === null,
     'declare: findDeclaration should be null for an already-completed pattern');
   var stW = game.patternStatus(st3, p3).filter(function (s) { return s.patternId === 'washoku'; })[0];
-  check(stW.completable === false && stW.availability === 'impossible',
-    'declare: completed pattern should show as impossible, got ' + stW.availability);
+  // R-12：完成済みパターンは「完成不可」ではなく「完成済み」に分類する
+  check(stW.completable === false && stW.availability === 'completed',
+    'declare: completed pattern should show as completed, got ' + stW.availability);
   var idsW = ['ご飯', '味噌汁', '焼き魚'].map(function (nm) {
     return st3.players[p3].hand.filter(function (id) { return st3.cards[id] === nm; })[0];
   });
@@ -319,7 +320,7 @@ console.log('=== mode differences ===');
 // ===== スペシャル使用（再使用不可・次ラウンドへの持ち越し） =====
 console.log('=== specials usage ===');
 (function () {
-  var st = game.createMatch({ mode: 'simple', choiceDraw: true, deckId: 'deck1', seed: 91, rounds: 2 });
+  var st = game.createMatchForTest({ mode: 'simple', choiceDraw: true, deckId: 'deck1', seed: 91, rounds: 2 });
   game.setSpecials(st, {
     0: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko'],
     1: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko']
@@ -455,7 +456,7 @@ console.log('=== deck exhaustion ===');
   check(st.deck.length > 0, 'deck-out: deck should be refilled');
 
   // 2回目は流れになる
-  var st2 = game.createMatch({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 112, rounds: 2 });
+  var st2 = game.createMatchForTest({ mode: 'advanced', choiceDraw: true, deckId: 'deck1', seed: 112, rounds: 2 });
   st2.reshuffled = true;
   st2.discardPile.push.apply(st2.discardPile, st2.deck);
   st2.deck = [];
@@ -508,9 +509,10 @@ console.log('=== scoring ===');
   pl.flags.pointCard = { per: 30, max: 3, count: 1 };
   pl.completed = [{ patternId: 'curry', cardIds: [], baseScore: 420, addBonus: 150, halved: true }];
   var ordered = game.computeRoundScore(st, 0, 0);
-  // 420半減=210 → +150=360 → ポイントカード+30=390 → 金庫+10%=30（10点単位）→ 420
-  check(ordered.patternSum === 420,
-    'scoring: order should give patternSum 420, got ' + ordered.patternSum);
+  // 420半減=210 → +150=360 → ポイントカード+30=390 → 金庫+10%は切り捨てで+39 → 429
+  // （R-02：10点単位切り捨てを廃止し、割合計算ごとに小数点以下切り捨て）
+  check(ordered.patternSum === 429,
+    'scoring: order should give patternSum 429, got ' + ordered.patternSum);
 
   // 同点判定：スコア同点なら上がり回数、それも同点なら引き分け
   var st2 = freshMatch({ seed: 122 });
@@ -547,7 +549,8 @@ console.log('=== draw rules ===');
   expectRuleError(function () {
     game.applyAction(st2, { type: 'draw', choice: 'mixed' });
   }, 'draw: choice draw must be rejected when only 1 card is drawn');
-  check(st2.phase === 'draw', 'draw: rejected choice draw should not change the phase');
+  // R-04：マッチ開始直後は setup フェイズ。拒否されたドローでは遷移しない
+  check(st2.phase === 'setup', 'draw: rejected choice draw should not change the phase');
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   check(st2.players[cur2].hand.length === 8, 'draw: reduced draw should give exactly 1 card');
 
@@ -614,9 +617,14 @@ console.log('=== mimic (H-06) ===');
   game.applyAction(st, { type: 'endTurn', discards: [] });
   game.applyAction(st, { type: 'draw', choice: 'deck' }); // P1
   var before = st.players[1].hand.length;
-  game.applyAction(st, { type: 'special', specialId: 'mimic' });
+  // R-07：条件を満たさない物まね芸人は、消費されずに使用自体が拒否される
+  expectRuleError(function () {
+    game.applyAction(st, { type: 'special', specialId: 'mimic' });
+  }, 'R-07: mimic must be rejected when the copier does not meet the source condition');
   check(st.players[1].hand.length === before,
     'H-06: mimic must not fire when the copier does not meet the source condition (winning side)');
+  check(st.players[1].specials.filter(function (s) { return s.id === 'mimic'; })[0].used === false,
+    'R-07: rejected mimic must not be consumed');
 
   // 対照：コピー側も負けていればコピーした起死回生が発動する
   var st2 = freshMatch({ seed: 152 });
@@ -645,8 +653,13 @@ console.log('=== mimic (H-06) ===');
   passTurn(st3);
   game.applyAction(st3, { type: 'draw', choice: 'deck' });
   var before3 = st3.players[1].hand.length;
-  game.applyAction(st3, { type: 'special', specialId: 'mimic' });
+  // R-07：物まね芸人同士のコピーも、消費されずに拒否される
+  expectRuleError(function () {
+    game.applyAction(st3, { type: 'special', specialId: 'mimic' });
+  }, 'R-07: mimic copying mimic must be rejected');
   check(st3.players[1].hand.length === before3, 'H-06: mimic copying mimic must not fire');
+  check(st3.players[1].specials.filter(function (s) { return s.id === 'mimic'; })[0].used === false,
+    'R-07: rejected mimic-on-mimic must not be consumed');
 })();
 
 // ===== M-02 大食い選手権／M-03 対象が存在しないスペシャル =====
@@ -817,6 +830,7 @@ console.log('=== listLegalDeclarations / CPU ===');
     specialsUsed: 0, cardEffectsUsed: 0, cleanupExtra: 0,
     specialBlocked: false, armedBonus: null, wildArmed: true, jokerArmed: false
   };
+  st.phase = 'action'; // R-10：listLegalDeclarations はフェイズ・手番を検証する
   var cands = game.listLegalDeclarations(st, me);
   var wild = cands.filter(function (c) { return c.patternId === 'washoku'; })[0];
   check(!!wild && wild.usesWild === true && wild.cardIds.length === 3,

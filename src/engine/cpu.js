@@ -27,11 +27,15 @@
   }
 
   // カードの保持価値（大きいほど捨てたくない）。自分の手札と公開情報だけで計算する。
+  // 使用済みインスタンス（R-01）は宣言にも効果にも使えないため保持価値は最低にする（R-11）。
+  // 完成済みパターンは狙い・保持の評価から除外する（R-11）。
   function cardValue(state, p, instanceId, membership) {
+    if (G.isSpentInstance(state, instanceId)) return 0;
     var name = state.cards[instanceId];
     var status = G.patternStatus(state, p);
     var best = -Infinity;
     status.forEach(function (st) {
+      if (st.completedCount > 0) return;
       var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
       if (pat.cards.indexOf(name) < 0) return;
       var v = 0;
@@ -51,11 +55,13 @@
     });
   }
 
-  // 狙いの評価：最も完成に近いパターン（同点なら高得点）
+  // 狙いの評価：最も完成に近いパターン（同点なら高得点）。
+  // 完成済みパターンは狙いから除外する（R-11）。
   function bestTarget(state, p) {
     var status = G.patternStatus(state, p);
     var best = null;
     status.forEach(function (st) {
+      if (st.completedCount > 0) return;
       if (!best ||
           st.missing.length < best.missing.length ||
           (st.missing.length === best.missing.length && st.score > best.score)) {
@@ -68,7 +74,7 @@
   function isNeededCard(state, p, name) {
     var status = G.patternStatus(state, p);
     return status.some(function (st) {
-      return st.missing.indexOf(name) >= 0 && st.missing.length <= 2;
+      return st.completedCount === 0 && st.missing.indexOf(name) >= 0 && st.missing.length <= 2;
     });
   }
 
@@ -169,6 +175,7 @@
     var name = state.cards[instanceId];
     var status = G.patternStatus(state, p);
     return status.some(function (st) {
+      if (st.completedCount > 0) return false;
       var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
       return pat.cards.indexOf(name) >= 0 && st.missing.length <= 1;
     });
@@ -176,8 +183,10 @@
 
   function chooseCardEffect(state, p, level) {
     var pl = state.players[p];
+    // 使用済みインスタンスは効果候補から除外する（R-11。エンジン側でも拒否される）
     var usable = pl.hand.filter(function (id) {
-      return G.cardEffectFor(state, state.cards[id]) !== null;
+      return !G.isSpentInstance(state, id) &&
+        G.cardEffectFor(state, state.cards[id]) !== null;
     });
     if (usable.length === 0) return null;
     var nonPrecious = usable.filter(function (id) { return !isPrecious(state, p, id); });

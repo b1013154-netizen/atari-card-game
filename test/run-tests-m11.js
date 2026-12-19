@@ -130,8 +130,12 @@ console.log('=== M-05 createMatch input validation ===');
   }, 'M-05 unknown length');
   var q = game.createMatch({ mode: 'simple', deckId: 'deck1', seed: 1, length: 'quick' });
   check(q.config.roundsTotal === 1, 'M-05 simple + quick should be 1 round, got ' + q.config.roundsTotal);
-  var c = game.createMatch({ mode: 'advanced', deckId: 'deck1', seed: 1, rounds: 2 });
+  // 任意ラウンド数はテスト専用APIに分離された（R-09／Q-17）
+  var c = game.createMatchForTest({ mode: 'advanced', deckId: 'deck1', seed: 1, rounds: 2 });
   check(c.config.roundsTotal === 2, 'M-05 explicit rounds=2 not applied');
+  expectRuleError(function () {
+    game.createMatch({ mode: 'advanced', deckId: 'deck1', seed: 1, rounds: 2 });
+  }, 'R-09 product createMatch must reject rounds');
 })();
 
 // ===== H-05：選択コールバックの検証 =====
@@ -160,10 +164,14 @@ console.log('=== H-05 selection validation ===');
   }, 'H-05 victimDiscard empty selection');
   check(JSON.stringify(st.players[1].hand) === JSON.stringify(targetHandBefore),
     'H-05 victimDiscard: target hand changed on invalid selection');
-  check(st.discardPile.length === discardBefore + 1,
-    'H-05 victimDiscard: only the cost card should be discarded');
+  // R-03（アクションの原子性）：不正な選択ではコストのカードも含めて
+  // アクション前の状態に戻る（旧期待値「コストだけ捨てられる」は R-03 で置き換え）
+  check(st.discardPile.length === discardBefore,
+    'H-05 victimDiscard: discard pile should be fully rolled back on invalid selection');
+  check(st.players[st.current].hand.indexOf(ballId) >= 0,
+    'H-05 victimDiscard: cost card should be back in hand after rollback');
 
-  // 不正な discardFromHand（空配列）：選択による破棄は起きない（コスト消費とドローのみ）
+  // 不正な discardFromHand（空配列）：アクション全体が巻き戻る（R-03）
   var st2 = freshMatch({ seed: 12 });
   game.applyAction(st2, { type: 'draw', choice: 'deck' });
   var gohanId = giveCard(st2, st2.current, 'ご飯');
@@ -176,12 +184,11 @@ console.log('=== H-05 selection validation ===');
   expectRuleError(function () {
     game.applyAction(st2, { type: 'cardEffect', cardId: gohanId }, badDecide2);
   }, 'H-05 discardFromHand empty selection');
-  check(st2.discardPile.length === discardBefore2 + 1,
-    'H-05 discardFromHand: selection discarded something despite being invalid');
-  // 中ドローは2026-12-19の決定で「2枚引いて1枚捨てる」に変更されたため、
-  // 不正な選択で捨てる分が発生しなくても コスト-1＋ドロー+2 で手札は +1 になる
-  check(st2.players[0].hand.length === handBefore2 + 1,
-    'H-05 discardFromHand: unexpected hand size after invalid selection');
+  // R-03：不正な選択ではドローもコスト消費も巻き戻り、手札・捨て札は不変
+  check(st2.discardPile.length === discardBefore2,
+    'H-05 discardFromHand: discard pile should be fully rolled back on invalid selection');
+  check(st2.players[0].hand.length === handBefore2,
+    'H-05 discardFromHand: hand should be unchanged after rollback');
 
   // フェイズ違反・不正なターン終了では状態が変わらない
   var st3 = freshMatch({ seed: 13 });
@@ -303,7 +310,7 @@ console.log('=== L-02 rng seeds / determinism ===');
 // ===== L-01：ラウンド開始時に cards が初期化される =====
 console.log('=== L-01 cards reset on round start ===');
 (function () {
-  var st = game.createMatch({ mode: 'simple', choiceDraw: true, deckId: 'deck1', seed: 31, rounds: 2 });
+  var st = game.createMatchForTest({ mode: 'simple', choiceDraw: true, deckId: 'deck1', seed: 31, rounds: 2 });
   var decide = cpu.makeDecide(st, ['normal', 'normal']);
   var guard = 0;
   while (st.phase !== 'roundEnd' && guard++ < 5000) cpu.takeTurn(st, ['normal', 'normal'], decide);
