@@ -118,6 +118,11 @@
   V.handSortMode = 'default'; // 手札の表示順：'default' | 'name' | 'pattern'
   V.effectPickId = null;   // 効果モードで1回タップして持ち上げ中のカード（2タップ確定）
   V.inspectId = null;      // 通常時に持ち上げて確認中のカード（表示専用）
+  V.animEnabled = true;    // カード移動演出のオン/オフ（設定画面のトグル。第2次仕様6-7）
+  V.detail = null;         // 詳細パネルの表示対象 {kind:'card',name,owner,instanceId} | {kind:'special',id}
+  V.detailHover = false;   // 詳細がホバー由来か（タップで固定したものはホバー解除で閉じない）
+  V.fxBefore = null;       // 演出用：アクション実行前のゾーンスナップショット
+  V.fxHint = null;         // 演出用：直前アクションの手がかり {actor, type, choice}
 
   function showScreen(id) {
     ['screen-setup', 'screen-specials', 'screen-game'].forEach(function (s) {
@@ -184,14 +189,99 @@
     if (opts.extraClass) {
       opts.extraClass.split(' ').forEach(function (c) { if (c) d.classList.add(c); });
     }
+    if (opts.dataIid != null) d.setAttribute('data-iid', String(opts.dataIid));
     if (opts.onClick) {
       d.classList.add('clickable');
       d.addEventListener('click', opts.onClick);
+    }
+    // カードの隅に置く「詳細」ボタン（選択クリックと競合する場所用。
+    // 第2次仕様7-2：モーダルの選択肢カード等）
+    if (opts.infoName) {
+      var info = h('button', 'card-info-btn', 'i');
+      info.type = 'button';
+      info.title = 'カード詳細';
+      info.setAttribute('aria-label', opts.infoName + 'の詳細');
+      info.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        if (V.showCardDetail) {
+          V.showCardDetail(opts.infoName, { owner: opts.infoOwner != null ? opts.infoOwner : 0 });
+        }
+      });
+      d.appendChild(info);
     }
     return d;
   }
   function miniCard(name) {
     return h('span', 'mini-card', name);
+  }
+
+  // ===== リーダー絵（第2次仕様 第8項） =====
+  // 解決順：AgariLeaderArt の直接URL → AgariLeaderCard の代表カードの絵
+  // （AgariCardArt）→ なし（頭文字メダリオンで表示）。
+  function leaderCardName(deckId) {
+    var map = window.AgariLeaderCard || {};
+    return map[deckId] || null;
+  }
+  function leaderArtUrl(deckId) {
+    var direct = window.AgariLeaderArt || {};
+    if (direct[deckId]) return direct[deckId];
+    var cardName = leaderCardName(deckId);
+    var artMap = window.AgariCardArt || {};
+    return (cardName && artMap[cardName]) || null;
+  }
+
+  // ===== カード詳細パネル用のデータ組み立て（第2次仕様 第7項） =====
+  // そのカードが使われる役の一覧。status は patternStatus（対象プレイヤー視点）。
+  function patternsForCard(st, name, p) {
+    var status = G.patternStatus(st, p);
+    var byId = {};
+    status.forEach(function (s) { byId[s.patternId] = s; });
+    var out = [];
+    st.deckData.patterns.forEach(function (pat) {
+      if (pat.cards.indexOf(name) < 0) return;
+      out.push({ pat: pat, status: byId[pat.id] || null });
+    });
+    return out;
+  }
+
+  // 枚数の所在内訳（第2次仕様7-1）。所在不明＝総数−（自分の手札＋捨て札＋
+  // 両者の完成に使われた分）。相手の手札の中身は数に混ざるだけで漏らさない。
+  function cardCounts(st, name) {
+    var total = 0, hand = 0, discard = 0, completed = 0;
+    Object.keys(st.cards).forEach(function (id) {
+      if (st.cards[id] === name) total++;
+    });
+    st.players[0].hand.forEach(function (id) { if (st.cards[id] === name) hand++; });
+    st.discardPile.forEach(function (id) { if (st.cards[id] === name) discard++; });
+    st.players.forEach(function (pl) {
+      pl.completed.forEach(function (rec) {
+        rec.cardIds.forEach(function (id) { if (st.cards[id] === name) completed++; });
+      });
+    });
+    return {
+      total: total, hand: hand, discard: discard, completed: completed,
+      unknown: Math.max(0, total - hand - discard - completed)
+    };
+  }
+
+  // モード解決済みの効果情報（第2次仕様7-1・S-08）。
+  // resolved はエンジンの cardEffectFor（モード解決済み）そのもの。
+  // simpleNote はシンプル版での置き換え／無効の明示文。
+  function effectInfoFor(st, name) {
+    var def = st.deckData.cardEffects[name] || null;
+    var resolved = G.cardEffectFor(st, name);
+    var simpleNote = '';
+    if (st.config.mode === 'simple' && def) {
+      if (def.simple === 'same') {
+        simpleNote = 'シンプル版でもそのまま有効';
+      } else if (def.simple) {
+        simpleNote = 'シンプル版では別の効果に置き換わります（上級版：' +
+          describeEffect(def.effect) + '）';
+      } else {
+        simpleNote = 'シンプル版では効果なし（上級版：' + describeEffect(def.effect) + '）';
+      }
+    }
+    return { def: def, resolved: resolved, simpleNote: simpleNote };
   }
 
   // ===== 他ファイルへの共有 =====
@@ -206,4 +296,9 @@
   V.autoNoteText = autoNoteText;
   V.cardEl = cardEl;
   V.miniCard = miniCard;
+  V.leaderCardName = leaderCardName;
+  V.leaderArtUrl = leaderArtUrl;
+  V.patternsForCard = patternsForCard;
+  V.cardCounts = cardCounts;
+  V.effectInfoFor = effectInfoFor;
 })();

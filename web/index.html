@@ -53,6 +53,10 @@
       <label class="switch-row"><input type="checkbox" id="opt-choice-draw" checked><span class="switch" aria-hidden="true"></span><span class="switch-text">選択ドローを使う</span></label>
       <p class="hint">ドロー時に「山札」か「捨て札の一番上＋山札」かを選べます。</p>
     </div>
+    <div class="field">
+      <label class="switch-row"><input type="checkbox" id="opt-animation" checked><span class="switch" aria-hidden="true"></span><span class="switch-text">カードの移動演出を使う</span></label>
+      <p class="hint">ドローや完成宣言のときに、カードがテーブルの上を飛ぶ演出を表示します。</p>
+    </div>
     <p id="setup-error" class="error" hidden></p>
     <button type="submit" class="primary big cta">対戦をはじめる</button>
   </form>
@@ -84,21 +88,26 @@
       </div>
 
       <div class="zone opponent-zone">
-        <div class="zone-head"><span class="zone-title">CPU</span><span id="opp-status" class="zone-status"></span><span id="opp-specials" class="zone-status"></span></div>
-        <div class="opp-row">
+        <div class="leader-band">
+          <div id="opp-leader" class="leader-portrait"></div>
+          <div class="leader-info">
+            <div class="leader-name-row"><span class="zone-title">CPU</span><span id="opp-score" class="leader-score"></span></div>
+            <div id="opp-status" class="zone-status"></div>
+          </div>
           <div id="opp-hand" class="opp-backs"></div>
-          <div class="opp-completed-wrap"><span id="opp-completed"></span></div>
+          <div id="opp-bubble" class="leader-bubble" hidden></div>
         </div>
+        <div class="completed-strip-wrap"><span class="strip-label">完成</span><div id="opp-completed" class="completed-strip"></div><span id="opp-specials" class="strip-sp"></span></div>
       </div>
 
       <div class="zone center-zone">
         <div class="turn-banner" id="turn-banner"></div>
         <div class="piles-row">
-          <div class="pile deck-pile">
+          <div class="pile deck-pile" id="deck-pile">
             <div class="pile-label">山札</div>
-            <div class="pile-count" id="deck-count"></div>
+            <div class="deck-visual" id="deck-visual"><div class="deck-stack"></div><span class="deck-count-badge" id="deck-count"></span></div>
           </div>
-          <div class="pile discard-pile">
+          <div class="pile discard-pile" id="discard-pile">
             <div class="pile-label">捨て札の一番上</div>
             <div id="discard-top"></div>
           </div>
@@ -108,11 +117,17 @@
       <button id="progress-summary" class="progress-summary" type="button"></button>
 
       <div class="zone player-zone">
-        <div class="zone-head"><span class="zone-title">あなた</span><span id="my-status" class="zone-status"></span></div>
+        <div class="leader-band mine">
+          <div id="my-leader" class="leader-portrait small"></div>
+          <div class="leader-info">
+            <div class="leader-name-row"><span class="zone-title">あなた</span><span id="my-score" class="leader-score"></span></div>
+            <div id="my-status" class="zone-status"></div>
+          </div>
+          <button id="hand-sort" type="button" class="sort-btn"></button>
+        </div>
         <div class="shelf-row"><span class="shelf-label">スペシャル</span><div id="my-specials" class="special-shelf"></div></div>
-        <div class="sub-row completed-row"><span>完成：</span><span id="my-completed"></span></div>
-        <div class="hand-head"><span class="hand-label">手札</span><button id="hand-sort" type="button" class="sort-btn"></button></div>
-        <div id="my-hand" class="card-row hand-row"></div>
+        <div class="completed-strip-wrap"><span class="strip-label">完成</span><div id="my-completed" class="completed-strip"></div></div>
+        <div id="my-hand" class="hand-rack"></div>
       </div>
 
       <div id="action-dock" class="action-dock">
@@ -123,6 +138,10 @@
 
     <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
     <aside class="game-side" id="game-side">
+      <div class="panel detail-panel" id="card-detail">
+        <div class="sheet-head"><h3>カード詳細</h3><button id="detail-close" class="sheet-close" type="button">閉じる</button></div>
+        <div id="detail-body"></div>
+      </div>
       <div class="panel progress-sheet">
         <div class="sheet-head"><h3>パターンの進み具合</h3><button id="progress-close" class="sheet-close" type="button">閉じる</button></div>
         <div id="progress-panel"></div>
@@ -133,6 +152,8 @@
       </div>
     </aside>
   </div>
+  <div id="fx-layer" aria-hidden="true"></div>
+  <div id="turn-flash" hidden><span class="flash-text"></span></div>
 </section>
 
 <!-- ===== モーダル（選択・結果表示） ===== -->
@@ -156,6 +177,7 @@
 <script src="../src/engine/cpu.js"></script>
 <script src="ui-core.js"></script>
 <script src="art.js"></script>
+<script src="leader-art.js"></script>
 <script src="ui/ui-common.js"></script>
 <script src="ui/ui-battle.js"></script>
 <script src="ui/ui-setup.js"></script>

@@ -17,6 +17,7 @@
   // ===== 開始フロー =====
   function startFlow(cfg) {
     V.lastConfig = cfg;
+    V.animEnabled = cfg.animation !== false;
     var deckId = cfg.deckId;
     if (deckId === 'random') {
       var exclude = cfg.length === 'quick' ? ['deck6'] : [];
@@ -49,6 +50,7 @@
     showScreen('screen-game');
     syncEngineLog();
     V.render();
+    if (V.playDealFx) V.playDealFx();
     V.maybeCpuTurn();
   }
 
@@ -188,7 +190,8 @@
         mode: document.querySelector('input[name="mode"]:checked').value,
         cpuLevel: document.querySelector('input[name="cpu"]:checked').value,
         length: document.querySelector('input[name="length"]:checked').value,
-        choiceDraw: el('opt-choice-draw').checked
+        choiceDraw: el('opt-choice-draw').checked,
+        animation: el('opt-animation').checked
       });
     });
 
@@ -197,6 +200,9 @@
     el('log-open').addEventListener('click', function () { V.openSheet('log'); });
     el('progress-close').addEventListener('click', V.closeSheet);
     el('log-close').addEventListener('click', V.closeSheet);
+    el('detail-close').addEventListener('click', function () {
+      if (V.closeCardDetail) V.closeCardDetail();
+    });
     el('sheet-backdrop').addEventListener('click', V.closeSheet);
     el('hand-sort').addEventListener('click', function () {
       V.handSortMode = V.handSortMode === 'default' ? 'name' :

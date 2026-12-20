@@ -20,30 +20,27 @@
   var miniCard = V.miniCard;
 
   // ===== 対戦画面の描画 =====
+  // 第2次仕様 第3項：対面構造（上＝相手リーダー帯／中央＝テーブル／下＝自分）。
+  // ゾーンの箱は廃止し、全面プレイマットの上に要素を置く（S-03）。
   function render() {
     if (!V.session) return;
     var st = V.session.state;
     var me = st.players[0];
     var opp = st.players[1];
 
-    // ステータスバー（①）：ラウンド・スコア差を大きな数字で（仕様4-2①）
+    // ステータスバー：ラウンド・デッキ・モード（スコアはリーダー帯へ移設）
     var bar = el('match-bar');
     clear(bar);
     bar.appendChild(h('span', 'sub-info', 'R' + st.round + '/' + st.config.roundsTotal));
-    var scoreSpan = h('span', 'score-main');
-    scoreSpan.appendChild(document.createTextNode('あなた '));
-    scoreSpan.appendChild(h('span', 'num', String(st.scores[0])));
-    scoreSpan.appendChild(document.createTextNode(' − '));
-    scoreSpan.appendChild(h('span', 'num', String(st.scores[1])));
-    scoreSpan.appendChild(document.createTextNode(' CPU'));
-    bar.appendChild(scoreSpan);
     bar.appendChild(h('span', 'sub-info',
       '上がり ' + st.agariCounts[0] + '-' + st.agariCounts[1] + '／' +
       st.deckData.name + '／' + (st.config.mode === 'simple' ? 'シンプル版' : '上級版')));
 
-    // 相手（②）：裏向きは細い帯＋枚数バッジに圧縮（仕様4-2②）
+    // 相手リーダー帯（S-01/S-02）：肖像＋累計スコアを対で見せる
+    renderLeaderPortrait(el('opp-leader'), st);
+    el('opp-score').textContent = st.scores[1] + '点';
     el('opp-status').textContent =
-      '手札 ' + opp.hand.length + '枚／完成 ' + opp.completed.length + 'つ' +
+      '完成 ' + opp.completed.length + 'つ' +
       (opp.shields.length ? '／シールド×' + opp.shields.length : '') +
       (G.barrierActive(st, 1) ? '／結界' : '');
     var oppHand = el('opp-hand');
@@ -52,18 +49,24 @@
       oppHand.appendChild(h('span', 'back-sliver'));
     }
     oppHand.appendChild(h('span', 'backs-count', String(opp.hand.length)));
-    renderCompleted(el('opp-completed'), opp);
-    var oppSp = el('opp-specials');
-    clear(oppSp);
+    renderCompletedStrip(el('opp-completed'), opp, 1);
+    // スペシャル残りは完成ストリップ行の右端に表示する（リーダー帯は2行に
+    // 収めるための移設。QA欠陥1対応）
     var oppLeft = opp.specials.filter(function (s) { return !s.used; }).length;
-    oppSp.appendChild(h('span', '', 'スペシャル残り ' + oppLeft + ' 枚（非公開）'));
+    el('opp-specials').textContent = 'スペシャル残り ' + oppLeft + '枚（非公開）';
 
-    // 中央（③）：ターン帯＋山札・捨て札を1か所に集約
+    // 中央：ターン帯＋山札（束の見た目）・捨て札を1か所に集約
     el('deck-count').textContent = st.deck.length + '';
+    var deckVisual = el('deck-visual');
+    if (deckVisual) deckVisual.classList.toggle('deck-empty', st.deck.length === 0);
     var dt = el('discard-top');
     clear(dt);
     if (st.discardPile.length) {
-      dt.appendChild(cardEl(st.cards[st.discardPile[st.discardPile.length - 1]], {}));
+      var topId = st.discardPile[st.discardPile.length - 1];
+      var topName = st.cards[topId];
+      dt.appendChild(cardEl(topName, {
+        onClick: function () { showCardDetail(topName, { owner: 0 }); }
+      }));
     } else {
       dt.appendChild(h('span', 'mini-card none', 'なし'));
     }
@@ -76,31 +79,80 @@
       (st.phase === 'draw' || st.phase === 'action'
         ? (st.current === 0 ? ' my-turn' : ' cpu-turn') : '');
 
-    // 自分
+    // 自分のリーダー帯：肖像＋累計スコア＋状態
+    renderMyPortrait(el('my-leader'));
+    el('my-score').textContent = st.scores[0] + '点';
     el('my-status').textContent =
       '手札 ' + me.hand.length + '枚／完成 ' + me.completed.length + 'つ' +
       (me.shields.length ? '／シールド×' + me.shields.length : '') +
       (G.barrierActive(st, 0) ? '／結界が有効' : '');
-    renderCompleted(el('my-completed'), me);
+    renderCompletedStrip(el('my-completed'), me, 0);
     renderMySpecials();
     renderHand();
     renderActions();
     renderProgress();
+    // 詳細パネルは開いたままアクションが解決されることがあるため、毎回
+    // 最新の状態で組み直す（開いていないときは案内文になる。QA軽微指摘1）
+    buildDetail();
+    maybeTurnFlash(st);
   }
 
-  function renderCompleted(node, pl) {
+  // リーダー肖像（第2次仕様 第8項）：leader-art.js の差し替えマップで解決し、
+  // 暫定はデッキ代表カード絵の円形切り抜き。絵が無ければ頭文字メダリオン。
+  function renderLeaderPortrait(node, st) {
+    if (!node) return;
+    clear(node);
+    var url = V.leaderArtUrl(st.deckData.id);
+    var cardName = V.leaderCardName(st.deckData.id);
+    if (url) {
+      var img = document.createElement('img');
+      img.src = url;
+      img.alt = cardName || 'リーダー';
+      node.appendChild(img);
+    } else {
+      node.appendChild(h('span', 'leader-initial', (cardName || 'CPU').charAt(0)));
+    }
+  }
+  function renderMyPortrait(node) {
+    if (!node) return;
+    clear(node);
+    node.appendChild(h('span', 'leader-initial', 'あ'));
+  }
+
+  // 完成パターンを「実カードの組」でテーブル上に置く（第2次仕様3-1）。
+  // ミニカードはタップで詳細パネルを開く（7-2）。
+  function renderCompletedStrip(node, pl, owner) {
     clear(node);
     var st = V.session.state;
     if (!pl.completed.length) {
-      node.appendChild(h('span', '', 'まだなし'));
+      node.appendChild(h('span', 'strip-none', 'まだなし'));
       return;
     }
     pl.completed.forEach(function (rec) {
       var pat = st.deckData.patterns.filter(function (x) { return x.id === rec.patternId; })[0];
-      var label = (pat ? pat.name : rec.patternId) + '（' + rec.baseScore + '点' +
-        (rec.addBonus ? '+' + rec.addBonus : '') + (rec.halved ? '・半減' : '') + '）';
-      node.appendChild(miniCard(label));
-      node.appendChild(document.createTextNode(' '));
+      var set = h('div', 'completed-set');
+      var names = pat ? pat.cards : rec.cardIds.map(function (id) { return st.cards[id]; });
+      names.forEach(function (nm) {
+        var mini = h('div', 'set-mini');
+        var artMap = window.AgariCardArt || {};
+        if (artMap[nm]) {
+          var img = document.createElement('img');
+          img.src = artMap[nm];
+          img.alt = nm;
+          mini.appendChild(img);
+        } else {
+          mini.appendChild(h('span', 'mini-initial', nm.charAt(0)));
+        }
+        mini.title = nm;
+        mini.addEventListener('click', function () {
+          showCardDetail(nm, { owner: owner });
+        });
+        set.appendChild(mini);
+      });
+      var label = (pat ? pat.name : rec.patternId) + ' ' + rec.baseScore + '点' +
+        (rec.addBonus ? '+' + rec.addBonus : '') + (rec.halved ? '・半減' : '');
+      set.appendChild(h('span', 'set-label', label));
+      node.appendChild(set);
     });
   }
 
@@ -114,6 +166,14 @@
         def ? def.name : entry.id);
       chip.appendChild(h('small', '', entry.used ? '使用済み' :
         describeEffect(def ? def.effect : null)));
+      // 詳細ボタン（第2次仕様7-2：スペシャル棚も詳細の対象。使用クリックとは分離）
+      var infoBtn = h('span', 'chip-info', 'i');
+      infoBtn.title = 'スペシャル詳細';
+      infoBtn.addEventListener('click', function (ev) {
+        ev.stopPropagation();
+        showSpecialDetail(entry);
+      });
+      chip.appendChild(infoBtn);
       if (!entry.used && !V.busy && st.current === 0 && st.phase === 'action' &&
           UI.specialUsableForDisplay(st, 0, entry)) {
         chip.classList.add('usable');
@@ -155,6 +215,10 @@
     return ids;
   }
 
+  // 手札ラック（第2次仕様 第5項）：麻雀牌式に全カードを重ねず並べる。
+  // 適応型2段：7枚以下は1段（大きく）、8〜14枚は2段。カード実寸は
+  // コンテナ実測幅から計算し、全カードの絵と名前が常時判読できる幅を保つ。
+  // 広い画面（>980px）では 66×92 の1段＋横スクロール（仕様5-5）。
   function renderHand() {
     var st = V.session.state;
     var node = el('my-hand');
@@ -167,76 +231,82 @@
       });
     }
     var ids = sortedHandIds(st);
-    var cardEls = [];
-    ids.forEach(function (id, idx) {
-      var name = st.cards[id];
-      var spent = G.isSpentInstance(st, id);
-      var opts = { spent: spent, note: spent ? '使用済み' : null };
-      if (declareCards[id]) opts.extraClass = 'declare-hint';
-      if (!V.busy && st.current === 0 && st.phase === 'action') {
-        if (V.pickMode === 'effect' && UI.cardEffectUsable(st, 0, id)) {
-          // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）
-          if (V.effectPickId === id) opts.selected = true;
-          opts.onClick = function () {
-            if (V.effectPickId === id) {
-              V.pickMode = null;
-              V.effectPickId = null;
-              V.inspectId = null;
-              runAction({ type: 'cardEffect', cardId: id });
-            } else {
-              V.effectPickId = id;
-              render();
-            }
-          };
-        } else if (V.pickMode === 'discard') {
-          opts.selected = !!V.discardSelection[id];
-          opts.onClick = function () {
-            if (V.discardSelection[id]) delete V.discardSelection[id];
-            else V.discardSelection[id] = true;
-            render();
-          };
-        } else if (!V.pickMode) {
-          // 通常時：タップで持ち上げて大きく確認する（表示専用）
-          if (V.inspectId === id) opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'inspected';
-          opts.onClick = function () {
-            V.inspectId = V.inspectId === id ? null : id;
-            render();
-          };
-        }
-      }
-      var d = cardEl(name, opts);
-      // 縦書き名前帯に全文が収まるよう、名前の長さで文字サイズを切り替える（css/battle.css の帯設計）
-      if (name.length >= 11) d.classList.add('nl-long');
-      else if (name.length >= 8) d.classList.add('nl-mid');
-      d.style.zIndex = String(idx + 1);
-      if (opts.selected || V.inspectId === id) d.style.zIndex = '60';
-      node.appendChild(d);
-      cardEls.push(d);
-    });
-    // 1行に収めるための重なり量を実測幅から決める（仕様4-2⑥）
-    // .hand-row は gap: 0（css/battle.css）のため、行総幅はカード幅と marginLeft のみで決まる。
-    // 重なり時は行総幅がちょうど avail になるよう、ピッチの余りを先頭側へ1pxずつ配る
-    // （単純な四捨五入だと総幅が avail を超え、最終カードの右端がはみ出す。QA項目B）
-    if (cardEls.length > 1) {
-      var avail = node.clientWidth || 360;
-      var cardW = cardEls[0].offsetWidth || 66;
-      var n = cardEls.length;
-      var natural = cardW * n + 6 * (n - 1);
-      cardEls.forEach(function (d, i) {
-        if (i === 0) return;
-        if (natural <= avail) {
-          d.style.marginLeft = '6px';
-        } else {
-          var span = avail - cardW;
-          var base = Math.floor(span / (n - 1));
-          if (base < 16) base = 16;
-          var rem = span - base * (n - 1);
-          if (rem < 0) rem = 0;
-          var pitch = base + (i <= rem ? 1 : 0);
-          d.style.marginLeft = String(pitch - cardW) + 'px';
-        }
-      });
+    var n = ids.length;
+    var wide = window.innerWidth > 980;
+    var avail = node.clientWidth || (wide ? 900 : 360);
+    // clientWidth はラックの横padding（2px×2）を含むため、そのぶんを差し
+    // 引いて実際の行幅で計算する（QA軽微指摘3：閾値ちょうどで余裕ゼロの解消）
+    if (!wide) avail -= 4;
+    var GAP = 3;
+    var rows = [];
+    var cardW, cardH;
+    if (wide) {
+      cardW = 66; cardH = 92;
+      rows = [ids];
+    } else if (n <= 7) {
+      cardW = n > 0 ? Math.min(74, Math.floor((avail - GAP * (n - 1)) / Math.max(1, n))) : 74;
+      cardH = Math.round(cardW * 1.4);
+      rows = [ids];
+    } else {
+      var perRow = Math.ceil(n / 2);
+      cardW = Math.min(50, Math.floor((avail - GAP * (perRow - 1)) / perRow));
+      cardH = Math.round(cardW * 1.4);
+      rows = [ids.slice(0, perRow), ids.slice(perRow)];
     }
+    node.classList.toggle('rack-2row', rows.length === 2);
+    rows.forEach(function (rowIds) {
+      var row = h('div', 'rack-row');
+      rowIds.forEach(function (id) {
+        var name = st.cards[id];
+        var spent = G.isSpentInstance(st, id);
+        var opts = { spent: spent, note: spent ? '使用済み' : null, dataIid: id };
+        if (declareCards[id]) opts.extraClass = 'declare-hint';
+        if (!V.busy && st.current === 0 && st.phase === 'action') {
+          if (V.pickMode === 'effect' && UI.cardEffectUsable(st, 0, id)) {
+            // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）
+            if (V.effectPickId === id) opts.selected = true;
+            opts.onClick = function () {
+              if (V.effectPickId === id) {
+                V.pickMode = null;
+                V.effectPickId = null;
+                V.inspectId = null;
+                runAction({ type: 'cardEffect', cardId: id });
+              } else {
+                V.effectPickId = id;
+                showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+                render();
+              }
+            };
+          } else if (V.pickMode === 'discard') {
+            opts.selected = !!V.discardSelection[id];
+            opts.onClick = function () {
+              if (V.discardSelection[id]) delete V.discardSelection[id];
+              else V.discardSelection[id] = true;
+              showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+              render();
+            };
+          } else if (!V.pickMode) {
+            // 通常時：1タップで詳細パネルを開く（第2次仕様7-2）
+            if (V.inspectId === id) opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'inspected';
+            opts.onClick = function () {
+              V.inspectId = V.inspectId === id ? null : id;
+              if (V.inspectId === id) showCardDetail(name, { owner: 0, instanceId: id });
+              else closeCardDetail();
+              render();
+            };
+          }
+        }
+        var d = cardEl(name, opts);
+        if (name.length >= 11) d.classList.add('nl-long');
+        else if (name.length >= 8) d.classList.add('nl-mid');
+        if (cardW >= 60) d.classList.add('rack-lg');
+        d.style.width = cardW + 'px';
+        d.style.height = cardH + 'px';
+        attachDetailHover(d, name, 0, id);
+        row.appendChild(d);
+      });
+      node.appendChild(row);
+    });
     var sortBtn = el('hand-sort');
     if (sortBtn) {
       sortBtn.textContent = '並び替え：' +
@@ -252,6 +322,10 @@
     clear(dbar);
     var dock = el('action-dock');
     if (dock) dock.classList.remove('has-declare');
+    // 宣言時のレイアウト圧縮は .game-main のクラスで伝える（:has 非対応
+    // 端末でも効かせるため。components.css の .gm-declare ルール参照）
+    var gm = document.querySelector('.game-main');
+    if (gm) gm.classList.remove('gm-declare');
     if (V.noticeText) bar.appendChild(h('span', 'notice', V.noticeText));
     if (V.busy || !V.session) return;
 
@@ -338,6 +412,7 @@
     var candidates = G.listLegalDeclarations(st, 0).slice();
     if (candidates.length) {
       if (dock) dock.classList.add('has-declare');
+      if (gm) gm.classList.add('gm-declare');
       candidates.sort(function (a, b) { return b.score - a.score; });
       candidates.forEach(function (c, i) {
         var pat = st.deckData.patterns.filter(function (x) { return x.id === c.patternId; })[0];
@@ -404,6 +479,24 @@
       if (pat && pat.effect) {
         row.appendChild(h('div', 'p-cards', '完成効果：' + describeEffect(pat.effect)));
       }
+      if (pat) {
+        // 構成カードのチップから詳細パネルへ辿れる（第2次仕様7-2）
+        var chips = h('div', 'p-chips');
+        chips.appendChild(h('span', 'p-chips-label', '構成：'));
+        var seenNames = {};
+        pat.cards.forEach(function (nm) {
+          if (seenNames[nm]) return;
+          seenNames[nm] = true;
+          var chip = h('button', 'p-chip', nm);
+          chip.type = 'button';
+          chip.addEventListener('click', function () {
+            showCardDetail(nm, { owner: 0 });
+          });
+          attachDetailHover(chip, nm, 0, null);
+          chips.appendChild(chip);
+        });
+        row.appendChild(chips);
+      }
       if (advanced && s.breakdown && s.breakdown.length) {
         // 内訳はシート内でのみ展開表示（常時表示しない。仕様4-3）
         var details = h('details', 'breakdown-details');
@@ -468,11 +561,378 @@
     el('sheet-backdrop').hidden = true;
   }
 
+  // ===== カード詳細パネル（第2次仕様 第7項） =====
+  // PC：ホバー250msで表示（S-05）。スマホ：1タップで開くシート（S-06）。
+  // 広い画面では右カラム上部の詳細レーンに常時表示（S-07）。
+  var hoverTimer = null;
+  function hoverCapable() {
+    return !!(window.matchMedia &&
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches);
+  }
+  function narrowViewport() {
+    return !!(window.matchMedia &&
+      window.matchMedia('(max-width: 980px)').matches);
+  }
+  function attachDetailHover(elm, name, owner, instanceId) {
+    if (!hoverCapable()) return;
+    elm.addEventListener('mouseenter', function () {
+      clearTimeout(hoverTimer);
+      hoverTimer = setTimeout(function () {
+        showCardDetail(name, { owner: owner, instanceId: instanceId, hover: true });
+      }, 250);
+    });
+    elm.addEventListener('mouseleave', function () {
+      clearTimeout(hoverTimer);
+      if (V.detailHover) closeCardDetail();
+    });
+  }
+
+  function showCardDetail(name, opts) {
+    opts = opts || {};
+    // タップで固定した詳細はホバーで上書きしない
+    if (opts.hover && V.detail && !V.detailHover) return;
+    V.detail = {
+      kind: 'card', name: name,
+      owner: opts.owner != null ? opts.owner : 0,
+      instanceId: opts.instanceId != null ? opts.instanceId : null
+    };
+    V.detailHover = !!opts.hover;
+    buildDetail();
+    presentDetail(opts);
+  }
+  function showSpecialDetail(entry) {
+    V.detail = { kind: 'special', id: entry.id, used: entry.used };
+    V.detailHover = false;
+    buildDetail();
+    presentDetail();
+  }
+  function presentDetail(opts) {
+    var side = el('game-side');
+    if (side && V.busy) side.classList.add('detail-above-modal');
+    var panel = el('card-detail');
+    if (panel) panel.classList.add('has-detail');
+    // silent（選択モード中のタップ）ではシートを開かず内容だけ差し替える。
+    // 開いてしまうと、確定の2タップ目がシートに遮られるため。
+    if (narrowViewport() && !(opts && opts.silent)) openSheet('detail');
+  }
+  function closeCardDetail() {
+    V.detail = null;
+    V.detailHover = false;
+    var panel = el('card-detail');
+    if (panel) panel.classList.remove('has-detail');
+    var side = el('game-side');
+    if (side) side.classList.remove('detail-above-modal');
+    buildDetail();
+    if (narrowViewport() && side && side.getAttribute('data-open') === 'detail') {
+      closeSheet();
+    }
+  }
+
+  function buildDetail() {
+    var body = el('detail-body');
+    if (!body) return;
+    clear(body);
+    var st = V.session ? V.session.state : null;
+    if (!V.detail || !st) {
+      body.appendChild(h('p', 'hint',
+        'カードにカーソルを当てる／タップすると、効果と使われる役を表示します'));
+      return;
+    }
+    if (V.detail.kind === 'special') {
+      var def = SP.byId[V.detail.id];
+      body.appendChild(h('div', 'detail-name', def ? def.name : V.detail.id));
+      var secS = h('div', 'detail-sec');
+      secS.appendChild(h('h4', '', '効果'));
+      secS.appendChild(h('p', '', describeEffect(def ? def.effect : null)));
+      secS.appendChild(h('p', 'detail-note', V.detail.used
+        ? '使用済み（この対戦ではもう使えません）'
+        : '未使用（対戦中に1回だけ使えます）'));
+      body.appendChild(secS);
+      return;
+    }
+    var name = V.detail.name;
+    var owner = V.detail.owner;
+    var head = h('div', 'detail-head');
+    head.appendChild(cardEl(name, { extraClass: 'detail-card' }));
+    var headInfo = h('div', 'detail-head-info');
+    headInfo.appendChild(h('div', 'detail-name', name));
+    if (V.detail.instanceId != null && G.isSpentInstance(st, V.detail.instanceId)) {
+      headInfo.appendChild(h('p', 'detail-note warn',
+        '使用済み：このラウンドは完成にも効果にも使えません'));
+    }
+    head.appendChild(headInfo);
+    body.appendChild(head);
+
+    // 効果（モード解決済み。シンプル版の置き換え／無効を明示。S-08）
+    var info = V.effectInfoFor(st, name);
+    var secE = h('div', 'detail-sec');
+    secE.appendChild(h('h4', '', 'カード効果'));
+    secE.appendChild(h('p', '', info.resolved
+      ? describeEffect(info.resolved)
+      : '効果なし（パターンの構成カードとして使います）'));
+    if (info.simpleNote) secE.appendChild(h('p', 'detail-note', info.simpleNote));
+    body.appendChild(secE);
+
+    // 使われる役の一覧（7-1）。相手のカードでは手札由来の進捗は出さない
+    var secP = h('div', 'detail-sec');
+    secP.appendChild(h('h4', '', '使われる役'));
+    var list = V.patternsForCard(st, name, owner);
+    if (!list.length) {
+      secP.appendChild(h('p', '', 'このデッキの役には使われません'));
+    }
+    list.forEach(function (item) {
+      var pat = item.pat;
+      var s = item.status;
+      var row = h('div', 'detail-pattern');
+      var top = h('div', 'detail-pattern-top');
+      top.appendChild(h('span', 'dp-name', pat.name));
+      top.appendChild(h('span', 'dp-score', pat.score + '点'));
+      row.appendChild(top);
+      var need = pat.cards.filter(function (c) { return c === name; }).length;
+      var line = '必要 ' + pat.cards.length + '枚（このカード×' + need + '）';
+      if (s && s.completedCount > 0) {
+        line += '／' + (owner === 1 ? '相手は' : 'あなたは') + '完成済み';
+      } else if (owner === 0 && s) {
+        line += '／手札に ' + s.have.length + '/' + pat.cards.length +
+          '（あと' + s.missing.length + '枚）';
+        if (s.availability === 'completable') line += '・完成可能';
+        else if (s.availability === 'hard') line += '・入手困難';
+        else if (s.availability === 'impossible') line += '・完成不可';
+      } else if (s) {
+        line += '／相手は未完成';
+      }
+      row.appendChild(h('div', 'dp-line', line));
+      if (pat.effect) {
+        row.appendChild(h('div', 'dp-line', '完成効果：' + describeEffect(pat.effect)));
+      }
+      secP.appendChild(row);
+    });
+    body.appendChild(secP);
+
+    // 枚数の所在内訳（自分のカードのときだけ。7-1）
+    if (owner === 0) {
+      var counts = V.cardCounts(st, name);
+      var secC = h('div', 'detail-sec');
+      secC.appendChild(h('h4', '', '枚数'));
+      secC.appendChild(h('p', 'detail-counts',
+        'デッキ内 ' + counts.total + '枚／手札 ' + counts.hand +
+        '／捨て札 ' + counts.discard + '／完成に使用 ' + counts.completed +
+        '／所在不明 ' + counts.unknown));
+      body.appendChild(secC);
+    }
+  }
+
+  // ===== 演出（第2次仕様 第6項） =====
+  // 実行前スナップショットと完了後 render の diff で対象を特定し、
+  // 実要素の矩形間をゴーストが飛ぶ。エンジンと ui-core には触れない。
+  function fxEnabled() {
+    if (!V.animEnabled) return false;
+    if (window.matchMedia &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    return true;
+  }
+  function snapshotState(st) {
+    if (!st) return null;
+    return {
+      myHand: st.players[0].hand.slice(),
+      oppHand: st.players[1].hand.length,
+      discardTop: st.discardPile.length ? st.discardPile[st.discardPile.length - 1] : null,
+      myCompleted: st.players[0].completed.map(function (r) { return r.patternId; }),
+      oppCompleted: st.players[1].completed.map(function (r) { return r.patternId; }),
+      oppSpecialsUsed: st.players[1].specials.filter(function (s) { return s.used; }).length
+    };
+  }
+  function rectOf(node) {
+    if (!node || !node.getBoundingClientRect) return null;
+    var r = node.getBoundingClientRect();
+    if (!r.width && !r.height) return null;
+    return { left: r.left, top: r.top, width: r.width, height: r.height };
+  }
+  var activeGhosts = [];
+  var ghostSkipHandler = null;
+  function clearGhosts() {
+    activeGhosts.forEach(function (g) {
+      if (g.parentNode) g.parentNode.removeChild(g);
+    });
+    activeGhosts = [];
+    if (ghostSkipHandler) {
+      document.removeEventListener('pointerdown', ghostSkipHandler, true);
+      ghostSkipHandler = null;
+    }
+  }
+  function spawnGhost(fromRect, toRect, faceName, delay) {
+    var layer = el('fx-layer');
+    if (!layer || !fromRect || !toRect) return;
+    var g = h('div', 'fx-ghost' + (faceName ? '' : ' back'));
+    if (faceName) {
+      var artMap = window.AgariCardArt || {};
+      if (artMap[faceName]) {
+        var img = document.createElement('img');
+        img.src = artMap[faceName];
+        img.alt = faceName;
+        g.appendChild(img);
+      } else {
+        g.appendChild(h('span', 'ghost-initial', faceName.charAt(0)));
+      }
+      g.appendChild(h('span', 'ghost-name', faceName));
+    }
+    g.style.left = fromRect.left + 'px';
+    g.style.top = fromRect.top + 'px';
+    g.style.width = fromRect.width + 'px';
+    g.style.height = fromRect.height + 'px';
+    layer.appendChild(g);
+    activeGhosts.push(g);
+    var start = function () {
+      g.style.left = toRect.left + 'px';
+      g.style.top = toRect.top + 'px';
+      g.style.width = toRect.width + 'px';
+      g.style.height = toRect.height + 'px';
+    };
+    setTimeout(function () {
+      if (window.requestAnimationFrame) window.requestAnimationFrame(start);
+      else start();
+    }, delay);
+    // 除去は transition（0.38s）の完了＝到着と同時に揃える（QA軽微指摘2）
+    setTimeout(function () {
+      if (g.parentNode) g.parentNode.removeChild(g);
+      var i = activeGhosts.indexOf(g);
+      if (i >= 0) activeGhosts.splice(i, 1);
+      if (!activeGhosts.length && ghostSkipHandler) {
+        document.removeEventListener('pointerdown', ghostSkipHandler, true);
+        ghostSkipHandler = null;
+      }
+    }, delay + 380);
+  }
+  function runGhostJobs(jobs) {
+    if (!jobs.length) return;
+    // 1枚380ms＋ずらし。全体が約1.4秒を超えないようずらしを圧縮（6-2）
+    var stagger = Math.min(90, Math.max(0, (1400 - 380) / jobs.length));
+    jobs.forEach(function (job, i) {
+      if (job.from && job.to) {
+        spawnGhost(job.from, job.to, job.face, Math.round(i * stagger));
+      }
+    });
+    if (!ghostSkipHandler) {
+      ghostSkipHandler = function () { clearGhosts(); };
+      document.addEventListener('pointerdown', ghostSkipHandler, true);
+    }
+  }
+  function playFx(before, hint) {
+    if (!before || !V.session || !fxEnabled()) return;
+    var st = V.session.state;
+    var after = snapshotState(st);
+    var deckRect = rectOf(el('deck-visual'));
+    var discardRect = rectOf(el('discard-pile'));
+    var jobs = [];
+    // 自分の手札に増えたカード（ドロー・回収・交換など）
+    var beforeSet = {};
+    before.myHand.forEach(function (id) { beforeSet[id] = true; });
+    after.myHand.forEach(function (id) {
+      if (beforeSet[id]) return;
+      var target = el('my-hand').querySelector('[data-iid="' + id + '"]');
+      var to = rectOf(target);
+      if (!to) return;
+      var from = deckRect;
+      // 選択ドローで拾った1枚は捨て札から飛ぶ（6-3）
+      if (hint && hint.type === 'draw' && hint.choice === 'mixed' &&
+          id === before.discardTop) {
+        from = discardRect || deckRect;
+      }
+      jobs.push({ from: from, to: to, face: st.cards[id] });
+    });
+    // 相手のドローは裏向きで飛ぶ（6-4）
+    var oppGain = after.oppHand - before.oppHand;
+    if (oppGain > 0) {
+      var oppRect = rectOf(el('opp-hand'));
+      for (var i = 0; i < Math.min(oppGain, 4); i++) {
+        jobs.push({ from: deckRect, to: oppRect, face: null });
+      }
+    }
+    // 捨て札の一番上の変化（ドローで拾った変化は除く）
+    if (after.discardTop && after.discardTop !== before.discardTop &&
+        !(hint && hint.type === 'draw')) {
+      var fromZone = hint && hint.actor === 'cpu'
+        ? rectOf(el('opp-hand')) : rectOf(el('my-hand'));
+      jobs.push({ from: fromZone, to: discardRect, face: st.cards[after.discardTop] });
+    }
+    // 完成宣言：構成カードが完成組へ飛ぶ（6-5）。相手は吹き出しも出す
+    [['myCompleted', 0], ['oppCompleted', 1]].forEach(function (pair) {
+      var key = pair[0], owner = pair[1];
+      after[key].forEach(function (pid) {
+        if (before[key].indexOf(pid) >= 0) return;
+        var pat = st.deckData.patterns.filter(function (x) { return x.id === pid; })[0];
+        if (!pat) return;
+        var to = rectOf(el(owner === 0 ? 'my-completed' : 'opp-completed'));
+        var from = rectOf(el(owner === 0 ? 'my-hand' : 'opp-hand'));
+        pat.cards.forEach(function (nm) {
+          jobs.push({ from: from, to: to, face: nm });
+        });
+        if (owner === 1) showBubble('完成宣言！');
+      });
+    });
+    if (after.oppSpecialsUsed > before.oppSpecialsUsed) showBubble('スペシャル！');
+    runGhostJobs(jobs);
+  }
+  // ラウンド開始の配布（6-6）：全手札が山札から飛ぶ
+  function playDealFx() {
+    if (!V.session || !fxEnabled()) return;
+    var st = V.session.state;
+    var deckRect = rectOf(el('deck-visual'));
+    var jobs = [];
+    st.players[0].hand.forEach(function (id) {
+      var target = el('my-hand').querySelector('[data-iid="' + id + '"]');
+      var to = rectOf(target);
+      if (to) jobs.push({ from: deckRect, to: to, face: st.cards[id] });
+    });
+    var oppRect = rectOf(el('opp-hand'));
+    for (var i = 0; i < Math.min(st.players[1].hand.length, 5); i++) {
+      jobs.push({ from: deckRect, to: oppRect, face: null });
+    }
+    runGhostJobs(jobs);
+  }
+
+  // ===== ターン開始フラッシュ（S-09）と相手の吹き出し（8-3） =====
+  var lastTurnKey = null;
+  var flashTimer = null;
+  function maybeTurnFlash(st) {
+    var key = st.round + '/' + st.current + '/' + st.phase;
+    if (key === lastTurnKey) return;
+    var hadPrev = lastTurnKey !== null;
+    lastTurnKey = key;
+    if (!hadPrev || st.phase !== 'draw') return;
+    showTurnFlash(st.current === 0 ? 'あなたのターン' : 'CPUのターン');
+  }
+  function showTurnFlash(text) {
+    var node = el('turn-flash');
+    if (!node) return;
+    node.querySelector('.flash-text').textContent = text;
+    node.hidden = false;
+    node.classList.remove('show');
+    void node.offsetWidth;
+    node.classList.add('show');
+    clearTimeout(flashTimer);
+    flashTimer = setTimeout(function () {
+      node.hidden = true;
+      node.classList.remove('show');
+    }, 1000);
+  }
+  var bubbleTimer = null;
+  function showBubble(text) {
+    var b = el('opp-bubble');
+    if (!b) return;
+    b.textContent = text;
+    b.hidden = false;
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(function () { b.hidden = true; }, 2400);
+  }
+
   // ===== アクション実行とモーダル =====
   function runAction(action) {
     if (V.busy || V.currentRunner) return;
     V.noticeText = '';
     V.inspectId = null;
+    V.fxBefore = snapshotState(V.session.state);
+    V.fxHint = { actor: 'me', type: action.type, choice: action.choice };
     V.currentRunner = UI.startAction(V.session, action);
     stepRunner();
   }
@@ -482,6 +942,7 @@
     var runner = V.currentRunner;
     if (runner.error) {
       V.currentRunner = null;
+      V.fxBefore = null;
       var e = runner.error;
       V.noticeText = G.isRuleViolation(e) ? ('できませんでした：' + e.message) :
         ('エラー：' + (e && e.message ? e.message : String(e)));
@@ -496,6 +957,7 @@
       }, function () {
         // キャンセル：runner を捨てる（状態は巻き戻し済み）
         V.currentRunner = null;
+        V.fxBefore = null;
         render();
       });
       return;
@@ -503,6 +965,8 @@
     if (runner.done) {
       V.currentRunner = null;
       render();
+      playFx(V.fxBefore, V.fxHint);
+      V.fxBefore = null;
       postAction();
     }
   }
@@ -522,9 +986,12 @@
     V.busy = true;
     render();
     setTimeout(function () {
+      var before = snapshotState(V.session.state);
       var notes = UI.runCpuTurn(V.session);
       notes.forEach(function (n) { logLine(autoNoteText(n), 'log-auto'); });
       V.busy = false;
+      render();
+      playFx(before, { actor: 'cpu' });
       postAction();
     }, 650);
   }
@@ -540,6 +1007,8 @@
   function closeModal() {
     el('modal-backdrop').hidden = true;
     V.busy = false;
+    var side = el('game-side');
+    if (side) side.classList.remove('detail-above-modal');
   }
   function modalButton(label, primary, onClick) {
     var b = h('button', primary ? 'primary' : '', label);
@@ -565,6 +1034,7 @@
       var row = h('div', 'card-row');
       ids.forEach(function (id) {
         row.appendChild(cardEl(st.cards[id], {
+          infoName: st.cards[id],
           onClick: function () { finish(id); }
         }));
       });
@@ -582,6 +1052,7 @@
           row.appendChild(cardEl(st.cards[id], {
             selected: !!selected[id],
             spent: G.isSpentInstance(st, id),
+            infoName: st.cards[id],
             onClick: function () {
               if (selected[id]) delete selected[id];
               else if (Object.keys(selected).length < count) selected[id] = true;
@@ -721,6 +1192,7 @@
       G.nextRound(V.session.state);
       syncEngineLog();
       render();
+      playDealFx();
       maybeCpuTurn();
     });
   }
@@ -763,4 +1235,8 @@
   V.maybeCpuTurn = maybeCpuTurn;
   V.openSheet = openSheet;
   V.closeSheet = closeSheet;
+  V.showCardDetail = showCardDetail;
+  V.showSpecialDetail = showSpecialDetail;
+  V.closeCardDetail = closeCardDetail;
+  V.playDealFx = playDealFx;
 })();
