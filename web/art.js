@@ -29,5 +29,44 @@ window.AgariCardArt = {
   "紅葉": "art/deck1/momiji.webp",
   "雪": "art/deck1/yuki.webp",
   "鉛筆": "art/deck1/enpitsu.webp",
-  "消しゴム": "art/deck1/keshigomu.webp"
+  "消しゴム": "art/deck1/keshigomu.webp",
+  // デッキ1 バッチA再生成の確定分＋バッチB（道具・キャンプ・信号・誕生日）
+  // 傘・虹・テント・寝袋・マウス・ヘルメット・ろうそくは再々生成中
+  "太陽": "art/deck1/taiyo.webp",
+  "バッタ": "art/deck1/batta.webp",
+  "パソコン": "art/deck1/pc.webp",
+  "キーボード": "art/deck1/keyboard.webp",
+  "ランタン": "art/deck1/lantern.webp",
+  "焚き火": "art/deck1/takibi.webp",
+  "赤信号": "art/deck1/aka.webp",
+  "青信号": "art/deck1/ao.webp",
+  "黄信号": "art/deck1/ki.webp",
+  "自転車": "art/deck1/jitensha.webp",
+  "ケーキ": "art/deck1/cake.webp",
+  "プレゼント": "art/deck1/present.webp",
+  // デッキ1 バッチB再々生成の確定分＋バッチC
+  // ボウリング球・ボウリングピン・歯みがき粉・塁・ホームベースは最終調整中
+  "傘": "art/deck1/kasa.webp",
+  "虹": "art/deck1/niji.webp",
+  "テント": "art/deck1/tent.webp",
+  "寝袋": "art/deck1/nebukuro.webp",
+  "マウス": "art/deck1/mouse.webp",
+  "ヘルメット": "art/deck1/helmet.webp",
+  "ろうそく": "art/deck1/rousoku.webp",
+  "ツリー": "art/deck1/tree.webp",
+  "サンタ": "art/deck1/santa.webp",
+  "ボーカル": "art/deck1/vocal.webp",
+  "ギター": "art/deck1/guitar.webp",
+  "ベース": "art/deck1/bass.webp",
+  "ドラム": "art/deck1/drum.webp",
+  "歯ブラシ": "art/deck1/haburashi.webp",
+  "コップ": "art/deck1/cup.webp",
+  // デッキ1 最終分（ボウリング・野球・歯みがき粉）— これでデッキ1の61種が全部揃う
+  "ボウリング球": "art/deck1/bowlingball.webp",
+  "ボウリングピン": "art/deck1/bowlingpin.webp",
+  "一塁": "art/deck1/base1.webp",
+  "二塁": "art/deck1/base2.webp",
+  "三塁": "art/deck1/base3.webp",
+  "ホームベース": "art/deck1/homebase.webp",
+  "歯みがき粉": "art/deck1/hamigakiko.webp"
 };
