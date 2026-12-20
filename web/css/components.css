@@ -74,6 +74,8 @@
   }
   .ps-chip.completable { background: #2e6b46; font-weight: bold; }
   .ps-chip.done { background: #31597e; }
+  /* 「ほか◯件」チップ（UI-M04）：後続候補の件数の明示 */
+  .ps-chip.ps-more { background: transparent; border: 1px dashed #54687a; color: #b9c6cf; }
   .player-zone { padding: 8px 0; }
   /* ドックはグリッド最終行＝最下部固定 */
   .action-dock { border-radius: 10px; }

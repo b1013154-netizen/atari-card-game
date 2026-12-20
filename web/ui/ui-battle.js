@@ -64,9 +64,17 @@
     if (st.discardPile.length) {
       var topId = st.discardPile[st.discardPile.length - 1];
       var topName = st.cards[topId];
-      dt.appendChild(cardEl(topName, {
-        onClick: function () { showCardDetail(topName, { owner: 0 }); }
-      }));
+      var topSpent = G.isSpentInstance(st, topId);
+      // UI-H04：名前だけでなく実インスタンスIDと使用済み状態を詳細へ渡す
+      // （使用済みなら詳細に「使用済み」の注記が出る）。PCホバーも統一（H02）
+      var topCard = cardEl(topName, {
+        spent: topSpent,
+        note: topSpent ? '使用済' : null,
+        onClick: function () { showCardDetail(topName, { owner: 0, instanceId: topId }); }
+      });
+      if (fxHiddenActive('discard:' + topId)) topCard.style.visibility = 'hidden';
+      attachDetailHover(topCard, topName, 0, topId);
+      dt.appendChild(topCard);
     } else {
       dt.appendChild(h('span', 'mini-card none', 'なし'));
     }
@@ -120,7 +128,10 @@
   }
 
   // 完成パターンを「実カードの組」でテーブル上に置く（第2次仕様3-1）。
-  // ミニカードはタップで詳細パネルを開く（7-2）。
+  // 表示は実際に充当された rec.cardIds が正（UI-H04）。役定義の構成と
+  // 異なるカード（ジョーカー・粘土等の代用）には「代用」マークを付け、
+  // 本来の構成は役の詳細側（進捗パネル・詳細パネル）で見せる。
+  // ミニカードはタップ／PCホバーで詳細パネルを開く（7-2＋UI-H02）。
   function renderCompletedStrip(node, pl, owner) {
     clear(node);
     var st = V.session.state;
@@ -131,8 +142,9 @@
     pl.completed.forEach(function (rec) {
       var pat = st.deckData.patterns.filter(function (x) { return x.id === rec.patternId; })[0];
       var set = h('div', 'completed-set');
-      var names = pat ? pat.cards : rec.cardIds.map(function (id) { return st.cards[id]; });
-      names.forEach(function (nm) {
+      rec.cardIds.forEach(function (id, idx) {
+        var nm = st.cards[id];
+        var isSub = !!pat && pat.cards.indexOf(nm) < 0;
         var mini = h('div', 'set-mini');
         var artMap = window.AgariCardArt || {};
         if (artMap[nm]) {
@@ -143,10 +155,19 @@
         } else {
           mini.appendChild(h('span', 'mini-initial', nm.charAt(0)));
         }
-        mini.title = nm;
+        if (isSub) {
+          mini.classList.add('sub');
+          mini.appendChild(h('span', 'mini-sub', '代用'));
+        }
+        mini.title = nm + (isSub ? '（代用）' : '');
         mini.addEventListener('click', function () {
-          showCardDetail(nm, { owner: owner });
+          showCardDetail(nm, { owner: owner, instanceId: id });
         });
+        attachDetailHover(mini, nm, owner, id);
+        // 演出の着地点になっている間は実カードを隠す（UI-M02）
+        if (fxHiddenActive('mini:' + owner + ':' + rec.patternId + ':' + idx)) {
+          mini.style.visibility = 'hidden';
+        }
         set.appendChild(mini);
       });
       var label = (pat ? pat.name : rec.patternId) + ' ' + rec.baseScore + '点' +
@@ -174,15 +195,14 @@
         showSpecialDetail(entry);
       });
       chip.appendChild(infoBtn);
-      if (!entry.used && !V.busy && st.current === 0 && st.phase === 'action' &&
-          UI.specialUsableForDisplay(st, 0, entry)) {
-        chip.classList.add('usable');
-        chip.addEventListener('click', function () {
-          runAction({ type: 'special', specialId: entry.id });
-        });
-      } else {
-        chip.classList.add('plain');
-      }
+      // UI-H01：本体タップでは即使用しない。詳細を開き、詳細内の
+      // 「使用する」ボタンで確定する（誤操作で消費しないため）。
+      if (specialUsableNow(st, entry)) chip.classList.add('usable');
+      else chip.classList.add('plain');
+      chip.classList.add('clickable');
+      chip.addEventListener('click', function () {
+        showSpecialDetail(entry);
+      });
       node.appendChild(chip);
       node.appendChild(document.createTextNode(' '));
     });
@@ -218,7 +238,11 @@
   // 手札ラック（第2次仕様 第5項）：麻雀牌式に全カードを重ねず並べる。
   // 適応型2段：7枚以下は1段（大きく）、8〜14枚は2段。カード実寸は
   // コンテナ実測幅から計算し、全カードの絵と名前が常時判読できる幅を保つ。
-  // 広い画面（>980px）では 66×92 の1段＋横スクロール（仕様5-5）。
+  // 段数と実寸の決定は V.rackLayout（ui-common.js）に寄せ、広い画面でも
+  // 66×92で1段に収まらない幅では2段にする（UI-H05：実利用可能幅が基準。
+  // clientWidth が取れない環境では、広い画面＝画面幅−432px（QA検算の
+  // レイアウト控除）、狭い画面＝画面幅−14px（メイン列とラックのpadding）
+  // で見積もる）。
   function renderHand() {
     var st = V.session.state;
     var node = el('my-hand');
@@ -233,27 +257,25 @@
     var ids = sortedHandIds(st);
     var n = ids.length;
     var wide = window.innerWidth > 980;
-    var avail = node.clientWidth || (wide ? 900 : 360);
     // clientWidth はラックの横padding（2px×2）を含むため、そのぶんを差し
     // 引いて実際の行幅で計算する（QA軽微指摘3：閾値ちょうどで余裕ゼロの解消）
-    if (!wide) avail -= 4;
-    var GAP = 3;
+    var avail = node.clientWidth ? node.clientWidth - 4
+      : (wide ? Math.max(200, window.innerWidth - 432)
+              : Math.max(200, window.innerWidth - 14));
+    var layout = V.rackLayout(avail, n, wide);
+    var cardW = layout.cardW, cardH = layout.cardH;
     var rows = [];
-    var cardW, cardH;
-    if (wide) {
-      cardW = 66; cardH = 92;
-      rows = [ids];
-    } else if (n <= 7) {
-      cardW = n > 0 ? Math.min(74, Math.floor((avail - GAP * (n - 1)) / Math.max(1, n))) : 74;
-      cardH = Math.round(cardW * 1.4);
-      rows = [ids];
-    } else {
-      var perRow = Math.ceil(n / 2);
-      cardW = Math.min(50, Math.floor((avail - GAP * (perRow - 1)) / perRow));
-      cardH = Math.round(cardW * 1.4);
-      rows = [ids.slice(0, perRow), ids.slice(perRow)];
-    }
+    var pos = 0;
+    layout.rows.forEach(function (count) {
+      rows.push(ids.slice(pos, pos + count));
+      pos += count;
+    });
+    if (!rows.length) rows = [[]];
     node.classList.toggle('rack-2row', rows.length === 2);
+    // 進行操作（効果・捨て札の選択）ができるのは自分の行動フェーズだけ。
+    // 詳細の閲覧はそれと分離し、手番・フェーズ・実行中を問わず許可する
+    // （UI-H02：ドロー前・配札直後・CPUターン中でもタップで見れる）。
+    var canOperate = !V.busy && st.current === 0 && st.phase === 'action';
     rows.forEach(function (rowIds) {
       var row = h('div', 'rack-row');
       rowIds.forEach(function (id) {
@@ -261,40 +283,52 @@
         var spent = G.isSpentInstance(st, id);
         var opts = { spent: spent, note: spent ? '使用済み' : null, dataIid: id };
         if (declareCards[id]) opts.extraClass = 'declare-hint';
-        if (!V.busy && st.current === 0 && st.phase === 'action') {
-          if (V.pickMode === 'effect' && UI.cardEffectUsable(st, 0, id)) {
-            // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）
+        if (canOperate && V.pickMode === 'effect') {
+          if (UI.cardEffectUsable(st, 0, id)) {
+            // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）。
+            // 1回目の時点でドックに名前と効果文が出る（UI-H01）。
             if (V.effectPickId === id) opts.selected = true;
             opts.onClick = function () {
               if (V.effectPickId === id) {
                 V.pickMode = null;
                 V.effectPickId = null;
+                V.effectDenyId = null;
                 V.inspectId = null;
                 runAction({ type: 'cardEffect', cardId: id });
               } else {
                 V.effectPickId = id;
+                V.effectDenyId = null;
                 showCardDetail(name, { owner: 0, instanceId: id, silent: true });
                 render();
               }
             };
-          } else if (V.pickMode === 'discard') {
-            opts.selected = !!V.discardSelection[id];
+          } else {
+            // 使えないカード：消費はせず、理由をドックに表示する（UI-H01）
+            if (V.effectDenyId === id) opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'inspected';
             opts.onClick = function () {
-              if (V.discardSelection[id]) delete V.discardSelection[id];
-              else V.discardSelection[id] = true;
+              V.effectPickId = null;
+              V.effectDenyId = id;
               showCardDetail(name, { owner: 0, instanceId: id, silent: true });
               render();
             };
-          } else if (!V.pickMode) {
-            // 通常時：1タップで詳細パネルを開く（第2次仕様7-2）
-            if (V.inspectId === id) opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'inspected';
-            opts.onClick = function () {
-              V.inspectId = V.inspectId === id ? null : id;
-              if (V.inspectId === id) showCardDetail(name, { owner: 0, instanceId: id });
-              else closeCardDetail();
-              render();
-            };
           }
+        } else if (canOperate && V.pickMode === 'discard') {
+          opts.selected = !!V.discardSelection[id];
+          opts.onClick = function () {
+            if (V.discardSelection[id]) delete V.discardSelection[id];
+            else V.discardSelection[id] = true;
+            showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+            render();
+          };
+        } else if (!V.pickMode) {
+          // 閲覧専用：1タップで詳細パネルを開く（第2次仕様7-2＋UI-H02）
+          if (V.inspectId === id) opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'inspected';
+          opts.onClick = function () {
+            V.inspectId = V.inspectId === id ? null : id;
+            if (V.inspectId === id) showCardDetail(name, { owner: 0, instanceId: id });
+            else closeCardDetail();
+            render();
+          };
         }
         var d = cardEl(name, opts);
         if (name.length >= 11) d.classList.add('nl-long');
@@ -302,6 +336,8 @@
         if (cardW >= 60) d.classList.add('rack-lg');
         d.style.width = cardW + 'px';
         d.style.height = cardH + 'px';
+        // 演出の着地点になっている間は実カードを隠す（UI-M02）
+        if (fxHiddenActive('hand:' + id)) d.style.visibility = 'hidden';
         attachDetailHover(d, name, 0, id);
         row.appendChild(d);
       });
@@ -312,6 +348,40 @@
       sortBtn.textContent = '並び替え：' +
         (V.handSortMode === 'name' ? '名前順' : V.handSortMode === 'pattern' ? 'パターン関連順' : 'そのまま');
     }
+  }
+
+  // 効果モードで使えないカードの理由（UI-H01）。最終判定はエンジン側で、
+  // ここは表示用の切り分け（使えるかは UI.cardEffectUsable が前提）。
+  function effectDenyReason(st, id) {
+    if (G.isSpentInstance(st, id)) {
+      return '使用済みのカードは、このラウンドは効果に使えません';
+    }
+    if (!UI.effectFrameAvailable(st, 'card')) {
+      return 'このターンのカード効果は使用済みです';
+    }
+    var def = st.deckData.cardEffects[st.cards[id]];
+    if (st.config.mode === 'simple' && def && !def.simple) {
+      return 'シンプル版では効果がありません';
+    }
+    return 'このカードには効果がありません';
+  }
+
+  // スペシャルが今使えない理由（UI-H01）。使用可否の事前判定は
+  // UI.specialUsableForDisplay（確定判定はエンジン側）。
+  function specialDenyReason(st, entry) {
+    if (entry.used) return '使用済み（この対戦ではもう使えません）';
+    if (V.busy || st.current !== 0 || st.phase !== 'action') {
+      return '自分のターンの行動フェーズでのみ使えます';
+    }
+    if (!UI.effectFrameAvailable(st, 'special')) {
+      return 'このターンの効果枠は使用済みです';
+    }
+    return '今は使える条件を満たしていません';
+  }
+  // スペシャルが詳細内のボタンから今すぐ使える状態か（UI-H01）
+  function specialUsableNow(st, entry) {
+    return !!entry && !entry.used && !V.busy && st.current === 0 &&
+      st.phase === 'action' && UI.specialUsableForDisplay(st, 0, entry);
   }
 
   function renderActions() {
@@ -353,12 +423,34 @@
     if (st.phase !== 'action' || st.current !== 0) return;
 
     if (V.pickMode === 'effect') {
-      bar.appendChild(h('span', 'bar-label', V.effectPickId
-        ? 'もう一度同じカードをタップすると確定します'
-        : 'カード効果に使うカードを手札から選んでください'));
+      // UI-H01：確定前に、対象カードの名前と効果文をドック内に出す。
+      // 候補を切り替えただけでは消費しない（確定は同じカードの2タップ目
+      // か、このドックの「この効果を使う」ボタンだけ）。
+      if (V.effectPickId != null) {
+        var pickName = st.cards[V.effectPickId];
+        var pickEff = G.cardEffectFor(st, pickName);
+        bar.appendChild(h('span', 'bar-label',
+          '選択中：' + pickName + '（' + describeEffect(pickEff) + '）'));
+        var bUse = h('button', 'primary', 'この効果を使う');
+        bUse.addEventListener('click', function () {
+          var id = V.effectPickId;
+          V.pickMode = null;
+          V.effectPickId = null;
+          V.effectDenyId = null;
+          V.inspectId = null;
+          runAction({ type: 'cardEffect', cardId: id });
+        });
+        bar.appendChild(bUse);
+      } else if (V.effectDenyId != null) {
+        bar.appendChild(h('span', 'bar-label',
+          st.cards[V.effectDenyId] + '：' + effectDenyReason(st, V.effectDenyId)));
+      } else {
+        bar.appendChild(h('span', 'bar-label',
+          'カード効果に使うカードを手札から選んでください'));
+      }
       var bCancelE = h('button', '', 'やめる');
       bCancelE.addEventListener('click', function () {
-        V.pickMode = null; V.effectPickId = null; render();
+        V.pickMode = null; V.effectPickId = null; V.effectDenyId = null; render();
       });
       bar.appendChild(bCancelE);
       return;
@@ -394,7 +486,7 @@
     bEff.disabled = !anyEffect;
     if (!UI.effectFrameAvailable(st, 'card')) bEff.title = 'このターンのカード効果は使用済みです';
     bEff.addEventListener('click', function () {
-      V.pickMode = 'effect'; V.effectPickId = null; V.inspectId = null; render();
+      V.pickMode = 'effect'; V.effectPickId = null; V.effectDenyId = null; V.inspectId = null; render();
     });
     bar.appendChild(bEff);
 
@@ -523,27 +615,28 @@
     });
   }
 
-  // 進捗サマリ帯（④）：いちばん近いパターン最大3件を常時1行で（仕様4-2④）
+  // 進捗サマリ帯（④）：いちばん近いパターンを常時1行で（仕様4-2④）。
+  // UI-M04：後続候補が無言で隠れないよう、最も近い1件だけを出し、
+  // 残りは「ほか◯件」と明示する（全件はタップで進捗シートに開く）。
   function renderProgressSummary(sortedStatus) {
     var band = el('progress-summary');
     if (!band) return;
     clear(band);
     band.appendChild(h('span', 'ps-label', '進捗'));
-    var shown = 0;
+    var items = [];
     sortedStatus.forEach(function (s) {
-      if (shown >= 3) return;
-      if (s.completedCount > 0) {
-        band.appendChild(h('span', 'ps-chip done', s.name + ' 完成'));
-        shown++;
-      } else if (s.missing.length === 0) {
-        band.appendChild(h('span', 'ps-chip completable', s.name + ' 完成可能！'));
-        shown++;
-      } else if (s.availability !== 'impossible') {
-        band.appendChild(h('span', 'ps-chip', s.name + ' あと' + s.missing.length + '枚'));
-        shown++;
-      }
+      if (s.completedCount > 0) items.push({ cls: 'ps-chip done', text: s.name + ' 完成' });
+      else if (s.missing.length === 0) items.push({ cls: 'ps-chip completable', text: s.name + ' 完成可能！' });
+      else if (s.availability !== 'impossible') items.push({ cls: 'ps-chip', text: s.name + ' あと' + s.missing.length + '枚' });
     });
-    if (!shown) band.appendChild(h('span', 'ps-chip', 'タップで全パターンを表示'));
+    if (!items.length) {
+      band.appendChild(h('span', 'ps-chip', 'タップで全パターンを表示'));
+      return;
+    }
+    band.appendChild(h('span', items[0].cls, items[0].text));
+    if (items.length > 1) {
+      band.appendChild(h('span', 'ps-chip ps-more', 'ほか' + (items.length - 1) + '件'));
+    }
   }
 
   // ===== 進捗・ログのシート開閉（縦画面。広い画面では常設カラム） =====
@@ -558,6 +651,8 @@
     var side = el('game-side');
     if (!side) return;
     side.classList.remove('open');
+    // UI-M06：開いていたシート種別（data-open）も残さず落とす
+    side.removeAttribute('data-open');
     el('sheet-backdrop').hidden = true;
   }
 
@@ -644,10 +739,32 @@
       var secS = h('div', 'detail-sec');
       secS.appendChild(h('h4', '', '効果'));
       secS.appendChild(h('p', '', describeEffect(def ? def.effect : null)));
-      secS.appendChild(h('p', 'detail-note', V.detail.used
+      // 使用状態は開いた時点の控えでなく、現在の棚の実状態で判定する
+      var entry = st.players[0].specials.filter(function (s) {
+        return s.id === V.detail.id;
+      })[0];
+      var usedNow = entry ? entry.used : V.detail.used;
+      secS.appendChild(h('p', 'detail-note', usedNow
         ? '使用済み（この対戦ではもう使えません）'
         : '未使用（対戦中に1回だけ使えます）'));
       body.appendChild(secS);
+      // UI-H01：使用の確定はこのボタンだけ。使えない場合は理由を示す
+      if (entry && specialUsableNow(st, entry)) {
+        var secUse = h('div', 'detail-sec');
+        var bUseSp = h('button', 'primary detail-use-btn', '使用する');
+        bUseSp.type = 'button';
+        bUseSp.addEventListener('click', function () {
+          var id = entry.id;
+          closeCardDetail();
+          runAction({ type: 'special', specialId: id });
+        });
+        secUse.appendChild(bUseSp);
+        body.appendChild(secUse);
+      } else if (entry && !usedNow) {
+        var secWhy = h('div', 'detail-sec');
+        secWhy.appendChild(h('p', 'detail-note', specialDenyReason(st, entry)));
+        body.appendChild(secWhy);
+      }
       return;
     }
     var name = V.detail.name;
@@ -716,7 +833,7 @@
       secC.appendChild(h('h4', '', '枚数'));
       secC.appendChild(h('p', 'detail-counts',
         'デッキ内 ' + counts.total + '枚／手札 ' + counts.hand +
-        '／捨て札 ' + counts.discard + '／完成に使用 ' + counts.completed +
+        '／捨て札（使用可能） ' + counts.discard + '／消費済み ' + counts.completed +
         '／所在不明 ' + counts.unknown));
       body.appendChild(secC);
     }
@@ -748,6 +865,49 @@
     if (!r.width && !r.height) return null;
     return { left: r.left, top: r.top, width: r.width, height: r.height };
   }
+  // ===== 着地点の実カードの一時非表示（UI-M02） =====
+  // ゴースト飛行中は着地点の実カードを隠し、同じカードが二重に見える
+  // 時間をなくす。キーは 'hand:<id>' / 'discard:<id>' /
+  // 'mini:<owner>:<patternId>:<idx>'、値は表示を戻す時刻（到着時刻）。
+  // render 側がこの表を見て隠すため、飛行中の再描画でも隠れたままに
+  // なる。到着後は復帰タイマーが render し直して表示を戻し、スキップ
+  // （clearGhosts）ではその場で即時表示に戻す。
+  var fxHidden = {};
+  var fxRestoreTimer = null;
+  function fxHiddenActive(key) {
+    return fxHidden[key] != null && fxHidden[key] > Date.now();
+  }
+  function fxHide(key, ms) {
+    var until = Date.now() + ms;
+    if (!fxHidden[key] || fxHidden[key] < until) fxHidden[key] = until;
+    scheduleFxRestore();
+  }
+  function scheduleFxRestore() {
+    if (fxRestoreTimer) return;
+    fxRestoreTimer = setTimeout(function () {
+      fxRestoreTimer = null;
+      var now = Date.now();
+      var changed = false;
+      Object.keys(fxHidden).forEach(function (k) {
+        if (fxHidden[k] <= now) { delete fxHidden[k]; changed = true; }
+      });
+      if (Object.keys(fxHidden).length) scheduleFxRestore();
+      if (changed && V.session) render();
+    }, 420);
+  }
+  function fxUnhideAll() {
+    fxHidden = {};
+    if (fxRestoreTimer) { clearTimeout(fxRestoreTimer); fxRestoreTimer = null; }
+    // 再描画を待たず、その場で3つのゾーンの実カードを表示に戻す
+    ['my-hand', 'discard-top', 'my-completed', 'opp-completed'].forEach(function (id) {
+      var zone = el(id);
+      if (!zone) return;
+      zone.querySelectorAll('[style]').forEach(function (n) {
+        if (n.style && n.style.visibility === 'hidden') n.style.visibility = '';
+      });
+    });
+  }
+
   var activeGhosts = [];
   var ghostSkipHandler = null;
   function clearGhosts() {
@@ -759,6 +919,7 @@
       document.removeEventListener('pointerdown', ghostSkipHandler, true);
       ghostSkipHandler = null;
     }
+    fxUnhideAll();
   }
   function spawnGhost(fromRect, toRect, faceName, delay) {
     var layer = el('fx-layer');
@@ -809,7 +970,13 @@
     var stagger = Math.min(90, Math.max(0, (1400 - 380) / jobs.length));
     jobs.forEach(function (job, i) {
       if (job.from && job.to) {
-        spawnGhost(job.from, job.to, job.face, Math.round(i * stagger));
+        var delay = Math.round(i * stagger);
+        // 着地点の実カードは到着まで隠す（UI-M02）
+        if (job.hideKey) {
+          fxHide(job.hideKey, delay + 380);
+          if (job.hideEl) job.hideEl.style.visibility = 'hidden';
+        }
+        spawnGhost(job.from, job.to, job.face, delay);
       }
     });
     if (!ghostSkipHandler) {
@@ -838,7 +1005,7 @@
           id === before.discardTop) {
         from = discardRect || deckRect;
       }
-      jobs.push({ from: from, to: to, face: st.cards[id] });
+      jobs.push({ from: from, to: to, face: st.cards[id], hideKey: 'hand:' + id, hideEl: target });
     });
     // 相手のドローは裏向きで飛ぶ（6-4）
     var oppGain = after.oppHand - before.oppHand;
@@ -853,19 +1020,37 @@
         !(hint && hint.type === 'draw')) {
       var fromZone = hint && hint.actor === 'cpu'
         ? rectOf(el('opp-hand')) : rectOf(el('my-hand'));
-      jobs.push({ from: fromZone, to: discardRect, face: st.cards[after.discardTop] });
+      var dtCard = el('discard-top').querySelector('.card');
+      jobs.push({
+        from: fromZone, to: discardRect, face: st.cards[after.discardTop],
+        hideKey: 'discard:' + after.discardTop, hideEl: dtCard
+      });
     }
-    // 完成宣言：構成カードが完成組へ飛ぶ（6-5）。相手は吹き出しも出す
+    // 完成宣言：実際に充当されたカードが完成組へ飛ぶ（6-5＋UI-H04：
+    // 役定義でなく rec.cardIds が正。代用カードも実カードで飛ばす）。
+    // 相手は吹き出しも出す
     [['myCompleted', 0], ['oppCompleted', 1]].forEach(function (pair) {
       var key = pair[0], owner = pair[1];
       after[key].forEach(function (pid) {
         if (before[key].indexOf(pid) >= 0) return;
-        var pat = st.deckData.patterns.filter(function (x) { return x.id === pid; })[0];
-        if (!pat) return;
-        var to = rectOf(el(owner === 0 ? 'my-completed' : 'opp-completed'));
+        var rec = st.players[owner].completed.filter(function (r) {
+          return r.patternId === pid;
+        })[0];
+        if (!rec) return;
+        var stripNode = el(owner === 0 ? 'my-completed' : 'opp-completed');
+        var to = rectOf(stripNode);
         var from = rectOf(el(owner === 0 ? 'my-hand' : 'opp-hand'));
-        pat.cards.forEach(function (nm) {
-          jobs.push({ from: from, to: to, face: nm });
+        // 着地点のミニ（組は completed の並び順で描かれる）
+        var recIdx = st.players[owner].completed.indexOf(rec);
+        var sets = stripNode ? stripNode.querySelectorAll('.completed-set') : [];
+        var setEl = recIdx >= 0 ? sets[recIdx] : null;
+        var minis = setEl ? setEl.querySelectorAll('.set-mini') : [];
+        rec.cardIds.forEach(function (cid, idx) {
+          var mini = minis[idx] || null;
+          jobs.push({
+            from: from, to: rectOf(mini) || to, face: st.cards[cid],
+            hideKey: 'mini:' + owner + ':' + pid + ':' + idx, hideEl: mini
+          });
         });
         if (owner === 1) showBubble('完成宣言！');
       });
@@ -882,7 +1067,10 @@
     st.players[0].hand.forEach(function (id) {
       var target = el('my-hand').querySelector('[data-iid="' + id + '"]');
       var to = rectOf(target);
-      if (to) jobs.push({ from: deckRect, to: to, face: st.cards[id] });
+      if (to) jobs.push({
+        from: deckRect, to: to, face: st.cards[id],
+        hideKey: 'hand:' + id, hideEl: target
+      });
     });
     var oppRect = rectOf(el('opp-hand'));
     for (var i = 0; i < Math.min(st.players[1].hand.length, 5); i++) {

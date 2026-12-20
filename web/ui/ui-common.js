@@ -117,6 +117,7 @@
   V.selectedDeck = 'random'; // 設定画面で選んだデッキID（'random' または deckId）
   V.handSortMode = 'default'; // 手札の表示順：'default' | 'name' | 'pattern'
   V.effectPickId = null;   // 効果モードで1回タップして持ち上げ中のカード（2タップ確定）
+  V.effectDenyId = null;   // 効果モードでタップされたが使えないカード（理由をドックに出す。UI-H01）
   V.inspectId = null;      // 通常時に持ち上げて確認中のカード（表示専用）
   V.animEnabled = true;    // カード移動演出のオン/オフ（設定画面のトグル。第2次仕様6-7）
   V.detail = null;         // 詳細パネルの表示対象 {kind:'card',name,owner,instanceId} | {kind:'special',id}
@@ -244,24 +245,74 @@
     return out;
   }
 
-  // 枚数の所在内訳（第2次仕様7-1）。所在不明＝総数−（自分の手札＋捨て札＋
-  // 両者の完成に使われた分）。相手の手札の中身は数に混ざるだけで漏らさない。
+  // 枚数の所在内訳（第2次仕様7-1、UI-H03で分類を是正）。
+  // 物理インスタンス単位で、重複しない4分類に振り分ける：
+  //   hand      … 自分の手札にある分
+  //   discard   … 捨て札にある使用可能な分（消費済みは除く）
+  //   completed … 公開済みの消費済み分（捨て札にある消費済み、および
+  //               両者の完成記録 rec.cardIds に載っている消費済み）
+  //   unknown   … 所在不明（上記のどれでもない分。相手の手札・山札など）
+  // 旧実装は「捨て札の全数」と「完成に使われた分」を別々に数えていたため、
+  // 完成に使ったカード（同一インスタンスが捨て札にも完成記録にも存在する）
+  // を二重に差し引き、所在不明がその分だけ少なく出ていた。
+  // 優先順位は hand → discard（使用可能）→ completed（公開済みの消費済み）
+  // → unknown。消費済みでも自分の手札に戻ってきた分は hand に数える
+  // （所在としては手札が事実。消費済みかどうかは詳細の注記で別途示す）。
+  // 相手の手札の中身は unknown の数に混ざるだけで漏らさない。
   function cardCounts(st, name) {
-    var total = 0, hand = 0, discard = 0, completed = 0;
-    Object.keys(st.cards).forEach(function (id) {
-      if (st.cards[id] === name) total++;
-    });
-    st.players[0].hand.forEach(function (id) { if (st.cards[id] === name) hand++; });
-    st.discardPile.forEach(function (id) { if (st.cards[id] === name) discard++; });
+    var total = 0, hand = 0, discard = 0, completed = 0, unknown = 0;
+    var handSet = {}, discardSet = {}, completedSet = {};
+    st.players[0].hand.forEach(function (id) { handSet[id] = true; });
+    st.discardPile.forEach(function (id) { discardSet[id] = true; });
     st.players.forEach(function (pl) {
       pl.completed.forEach(function (rec) {
-        rec.cardIds.forEach(function (id) { if (st.cards[id] === name) completed++; });
+        rec.cardIds.forEach(function (id) { completedSet[id] = true; });
       });
+    });
+    Object.keys(st.cards).forEach(function (id) {
+      if (st.cards[id] !== name) return;
+      total++;
+      var spent = G.isSpentInstance(st, id);
+      if (handSet[id]) hand++;
+      else if (discardSet[id] && !spent) discard++;
+      else if (spent && (discardSet[id] || completedSet[id])) completed++;
+      else unknown++;
     });
     return {
       total: total, hand: hand, discard: discard, completed: completed,
-      unknown: Math.max(0, total - hand - discard - completed)
+      unknown: unknown
     };
+  }
+
+  // 手札ラックの段数とカード実寸（第2次仕様 第5項、UI-H05で実幅基準化）。
+  // avail はラックの実利用可能幅（内寸）。戻り値 { rows:[段ごとの枚数],
+  // cardW, cardH }。renderHand がこの結果どおりに並べる。
+  // - 狭い画面（スマホ等）：7枚以下は1段（最大74×104）、8枚以上は2段
+  //   （最大50×70）。従来どおり。
+  // - 広い画面：標準寸法66×92で1段に収まる場合だけ1段。収まらない幅では
+  //   2段にする（UI-H05：従来は画面幅980px超で常に66px固定・1段だったため、
+  //   ラック幅が 66×14＋間隔39＝963px に足りないノートPC幅ではみ出していた。
+  //   広い画面の利用可能幅は QA 検算どおり「画面幅−432px」が目安）。
+  function rackLayout(avail, n, wide) {
+    var GAP = 3;
+    if (n <= 0) {
+      return wide ? { rows: [0], cardW: 66, cardH: 92 }
+                  : { rows: [0], cardW: 74, cardH: 104 };
+    }
+    if (wide) {
+      var need = 66 * n + GAP * (n - 1);
+      if (need <= avail) return { rows: [n], cardW: 66, cardH: 92 };
+      var prW = Math.ceil(n / 2);
+      var wW = Math.min(66, Math.floor((avail - GAP * (prW - 1)) / prW));
+      return { rows: [prW, n - prW], cardW: wW, cardH: Math.round(wW * 1.4) };
+    }
+    if (n <= 7) {
+      var w1 = Math.min(74, Math.floor((avail - GAP * (n - 1)) / n));
+      return { rows: [n], cardW: w1, cardH: Math.round(w1 * 1.4) };
+    }
+    var pr = Math.ceil(n / 2);
+    var w2 = Math.min(50, Math.floor((avail - GAP * (pr - 1)) / pr));
+    return { rows: [pr, n - pr], cardW: w2, cardH: Math.round(w2 * 1.4) };
   }
 
   // モード解決済みの効果情報（第2次仕様7-1・S-08）。
@@ -300,5 +351,6 @@
   V.leaderArtUrl = leaderArtUrl;
   V.patternsForCard = patternsForCard;
   V.cardCounts = cardCounts;
+  V.rackLayout = rackLayout;
   V.effectInfoFor = effectInfoFor;
 })();

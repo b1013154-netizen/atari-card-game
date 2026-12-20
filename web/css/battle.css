@@ -91,10 +91,17 @@
 .set-mini {
   width: 30px; height: 40px; border-radius: 4px; overflow: hidden; flex: 0 0 auto;
   border: 1px solid #8a7f63; background: #f5efdd; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
+  display: flex; align-items: center; justify-content: center; position: relative;
 }
 .set-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .set-mini .mini-initial { font-size: 13px; font-weight: bold; color: rgba(38,49,58,0.65); }
+/* 代用カードのマーク（UI-H04）：帯は重ね表示で、ミニの高さは変えない */
+.set-mini.sub { border-color: #a33; }
+.set-mini .mini-sub {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  background: rgba(163, 51, 51, 0.9); color: #fff;
+  font-size: 8px; line-height: 1.2; text-align: center; padding: 1px 0;
+}
 .set-label { font-size: 11px; color: #ffe9a8; margin-left: 5px; white-space: nowrap; }
 
 /* 中央フィールド */
@@ -233,7 +240,8 @@
 .special-chip.usable { cursor: pointer; border-color: #ffd98a; box-shadow: 0 0 0 1px #ffd98a, 0 0 10px rgba(255,217,138,0.35); }
 .special-chip.usable:hover { outline: 3px solid #ffd98a; }
 .special-chip.used { opacity: 0.4; }
-.special-chip.plain { cursor: default; }
+/* UI-H01以降は全チップがタップで詳細を開くため、カーソルも揃える */
+.special-chip.plain { cursor: pointer; }
 
 /* ===== アクションドック ===== */
 .action-dock {
@@ -314,6 +322,8 @@
 .dp-score { color: #ffd98a; white-space: nowrap; }
 .dp-line { font-size: 12px; color: #cfd9df; margin-top: 1px; }
 .detail-counts { font-size: 13px; color: #cfd9df; }
+/* スペシャル詳細内の「使用する」ボタン（UI-H01） */
+.detail-use-btn { width: 100%; min-height: 44px; font-size: 15px; }
 /* スペシャルチップの詳細ボタン */
 .special-chip { position: relative; }
 .chip-info {
