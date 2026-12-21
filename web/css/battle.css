@@ -119,7 +119,10 @@
 .deck-visual { position: relative; width: 66px; height: 92px; margin: 0 auto; }
 .deck-stack {
   position: absolute; inset: 0; border-radius: 8px;
+  /* カード裏面デザイン（web/art/card-back.webp、紺×金の装飾模様）。
+     読み込めない場合は下のグラデーションが残る */
   background:
+    url('../art/card-back.webp') center / cover no-repeat,
     radial-gradient(circle at 50% 42%, rgba(255,233,168,0.28) 0 16%, rgba(255,233,168,0) 17%),
     repeating-linear-gradient(45deg, #33506b 0 6px, #2c4459 6px 12px);
   border: 2px solid #1d2f3f;
@@ -362,6 +365,7 @@
 }
 .fx-ghost.back {
   background:
+    url('../art/card-back.webp') center / cover no-repeat,
     radial-gradient(circle at 50% 42%, rgba(255,233,168,0.28) 0 16%, rgba(255,233,168,0) 17%),
     repeating-linear-gradient(45deg, #33506b 0 6px, #2c4459 6px 12px);
   border-color: #1d2f3f;

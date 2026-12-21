@@ -1,12 +1,18 @@
 // リーダー絵の差し替えマップ（ui-redesign2-spec 第8項）。
-// 対戦画面の相手リーダー肖像は、ここで指定した「デッキ代表カード」の絵を
-// 円形に切り抜いて暫定表示する。正式なリーダー絵が用意できたら、
-// AgariLeaderArt に { デッキID: 画像URL } を入れるだけで差し替わる
-// （art.js の AgariCardArt と同じ流儀）。URL指定が無いデッキは
-// AgariLeaderCard のカード名 → AgariCardArt の順に解決し、絵が無い場合は
-// カード名の頭文字メダリオンになる。
+// AgariLeaderArt に { デッキID: 画像URL } を指定すると、その絵が相手
+// リーダー肖像として円形切り抜きで表示される（art.js の AgariCardArt と
+// 同じ流儀）。URL指定が無いデッキは AgariLeaderCard のカード名 →
+// AgariCardArt の順に解決し、絵が無い場合はカード名の頭文字メダリオンになる。
+// 2026-12-21: デッキ専用リーダーイラスト（生成画像を目視確認済み）を
+// 全デッキに登録。画像実体は web/art/leaders/ に置き、サイト側で配信する
+// （バイナリは GitHub に送れないため、リポジトリにはこの参照のみが入る）。
 window.AgariLeaderArt = {
-  // 例: "deck1": "art/leader/deck1.webp"
+  deck1: 'art/leaders/daily-friend.webp',
+  deck2: 'art/leaders/wizard-girl.webp',
+  deck3: 'art/leaders/researcher.webp',
+  deck4: 'art/leaders/trickster.webp',
+  deck5: 'art/leaders/sporty-runner.webp',
+  deck6: 'art/leaders/strategist.webp'
 };
 window.AgariLeaderCard = {
   deck1: 'サンタ',
