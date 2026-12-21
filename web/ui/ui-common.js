@@ -34,6 +34,31 @@
     draw: '#d98a2b', disrupt: '#c6503c', acquire: '#3f7fb8', info: '#6f5fc0',
     defense: '#3d9c78', exchange: '#9a68ad', recover: '#5da24a', points: '#c2a437'
   };
+
+  // 効果ジャンルのバッジ（UI再設計3 仕様4項）。系統（system）ごとに
+  // 1文字の記号と色で区別する。表示するのは「そのモードで実際に効果が
+  // 有効なカード」だけ（G.cardEffectFor がモード解決済みの効果を返すので、
+  // それが null のカード＝シンプル版で効果なし等には付けない）。
+  var GENRE_BADGES = {
+    draw:     { mark: '引', label: 'ドロー' },
+    acquire:  { mark: '獲', label: '選んで獲得' },
+    info:     { mark: '情', label: '情報' },
+    defense:  { mark: '盾', label: '防御' },
+    disrupt:  { mark: '妨', label: '妨害' },
+    exchange: { mark: '換', label: '交換・整理' },
+    recover:  { mark: '回', label: '回収' },
+    points:   { mark: '点', label: '点数' }
+  };
+  function genreBadgeFor(name) {
+    if (!V.session) return null;
+    var st = V.session.state;
+    if (!G.cardEffectFor(st, name)) return null;
+    var def = st.deckData.cardEffects[name];
+    var sys = def && def.system;
+    var g = sys && GENRE_BADGES[sys];
+    if (!g) return null;
+    return { sys: sys, mark: g.mark, label: g.label, color: SYSTEM_COLORS[sys] };
+  }
   function artColor(name) {
     if (!V.session) return '#9aa5ad';
     var def = V.session.state.deckData.cardEffects[name];
@@ -124,12 +149,59 @@
   V.detailHover = false;   // 詳細がホバー由来か（タップで固定したものはホバー解除で閉じない）
   V.fxBefore = null;       // 演出用：アクション実行前のゾーンスナップショット
   V.fxHint = null;         // 演出用：直前アクションの手がかり {actor, type, choice}
+  V.dragState = null;      // ドラッグ中の情報 {id, ghost, startX, startY, active}
+  V.suppressClickUntil = 0; // ドラッグ直後のクリック抑止（時刻）
+  V.cpuPlayback = null;    // CPUターンの段階再生の状態 {playback, index, timer}
+  V.cpuFastForward = false; // CPU再生の早送りフラグ（画面タップで立つ）
+  V.wasDeclarable = false; // 宣言可能への遷移検出（カットインバナー用）
+  V.declarePulse = false;  // 宣言ボタン発光パルスの対象かどうか
 
+  // ===== 端末に保存する設定（UI再設計3 仕様1・2・5項） =====
+  // localStorage の 'agariUiSettings.v1' に保存する。保存できない環境
+  // （プライベートモード等）ではメモリ上の値だけで続行する。
+  var SETTINGS_KEY = 'agariUiSettings.v1';
+  V.settings = {
+    skipConfirm: false,   // 確認を省略（宣言・スペシャル・効果の2段階確認をしない）
+    animation: true,      // カード移動演出
+    volume: 0.8,          // 音量 0..1
+    muted: false,         // ミュート
+    choiceDraw: true      // 選択ドロー（対戦設定の初期値として保持）
+  };
+  (function loadSettings() {
+    try {
+      var raw = window.localStorage && window.localStorage.getItem(SETTINGS_KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      Object.keys(V.settings).forEach(function (k) {
+        if (saved && saved[k] != null) V.settings[k] = saved[k];
+      });
+    } catch (e) { /* 保存値が壊れていたら既定値で続行 */ }
+  })();
+  function saveSettings() {
+    try {
+      if (window.localStorage) {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(V.settings));
+      }
+    } catch (e) { /* 保存できなくても動作は続ける */ }
+    if (window.AgariSound) {
+      window.AgariSound.setVolume(V.settings.volume);
+      window.AgariSound.setMuted(V.settings.muted);
+    }
+  }
+  V.saveSettings = saveSettings;
+
+  var ALL_SCREENS = ['screen-title', 'screen-home', 'screen-howto',
+    'screen-settings', 'screen-setup', 'screen-specials', 'screen-game'];
   function showScreen(id) {
-    ['screen-setup', 'screen-specials', 'screen-game'].forEach(function (s) {
-      el(s).hidden = s !== id;
+    ALL_SCREENS.forEach(function (s) {
+      var node = el(s);
+      if (node) node.hidden = s !== id;
     });
     document.body.setAttribute('data-screen', id);
+    // BGM：タイトル／メニュー系は bgm-title、対戦中は bgm-battle
+    if (window.AgariSound) {
+      window.AgariSound.bgm(id === 'screen-game' ? 'bgm-battle' : 'bgm-title');
+    }
   }
 
   // ===== ログ =====
@@ -184,6 +256,18 @@
     }
     d.appendChild(art);
     d.appendChild(h('div', 'card-name', name));
+    // 効果ジャンルバッジ（UI再設計3 仕様4項）：opts.badge === false の
+    // ときだけ付けない。既定では、そのモードで効果が有効なカードに付く
+    if (opts.badge !== false) {
+      var badge = genreBadgeFor(name);
+      if (badge) {
+        var bEl = h('span', 'genre-badge', badge.mark);
+        bEl.style.background = badge.color;
+        bEl.title = '効果：' + badge.label;
+        bEl.setAttribute('aria-label', '効果ジャンル：' + badge.label);
+        d.appendChild(bEl);
+      }
+    }
     if (opts.note) d.appendChild(h('div', 'card-note', opts.note));
     if (opts.spent) d.classList.add('spent');
     if (opts.selected) d.classList.add('selected');
@@ -193,7 +277,11 @@
     if (opts.dataIid != null) d.setAttribute('data-iid', String(opts.dataIid));
     if (opts.onClick) {
       d.classList.add('clickable');
-      d.addEventListener('click', opts.onClick);
+      d.addEventListener('click', function (ev) {
+        // ドラッグ直後のクリックはドラッグの余波として捨てる
+        if (Date.now() < V.suppressClickUntil) return;
+        opts.onClick(ev);
+      });
     }
     // カードの隅に置く「詳細」ボタン（選択クリックと競合する場所用。
     // 第2次仕様7-2：モーダルの選択肢カード等）
@@ -353,4 +441,6 @@
   V.cardCounts = cardCounts;
   V.rackLayout = rackLayout;
   V.effectInfoFor = effectInfoFor;
+  V.genreBadgeFor = genreBadgeFor;
+  V.GENRE_BADGES = GENRE_BADGES;
 })();

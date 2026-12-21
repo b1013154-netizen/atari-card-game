@@ -426,7 +426,7 @@
 
     // 手札整理つきターン終了
     var pl = state.players[p];
-    var required = Math.max(0, pl.hand.length - G.HAND_LIMIT) + state.turnState.cleanupExtra;
+    var required = Math.max(0, pl.hand.length - G.handLimit(state)) + state.turnState.cleanupExtra;
     var discards = [];
     if (required > 0) {
       var membership = membershipMap(state);

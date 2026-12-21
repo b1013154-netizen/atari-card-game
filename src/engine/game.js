@@ -29,15 +29,25 @@
       cardEffectScope: 'light',     // シンプル版＝軽い効果のみ（対象はデータ側の simple フィールド）
       effectFrames: 'separate',     // 完成宣言・スペシャル・カード効果は別枠（spec-v3 #13）
       specialPool: 'simple',        // 候補10種からランダム配布（spec-v3 第4-3項）
-      scoreDisplay: 'list'          // デッキ別得点表を一覧表示（表示のみの差。数値は共通）
+      scoreDisplay: 'list',         // デッキ別得点表を一覧表示（表示のみの差。数値は共通）
+      handLimit: 16                 // 手札上限（UI再設計3 仕様6項：実測で上限起因の
+                                    // 強制捨てが主因と出たため、シンプル版のみ14→16）
     },
     advanced: {
       cardEffectScope: 'all',       // 全251枚が有効
       effectFrames: 'combined',     // スペシャル＋カード効果で合計1回まで（spec-v3 #13）
       specialPool: 'all',           // 候補から自選5枚
-      scoreDisplay: 'perPattern'
+      scoreDisplay: 'perPattern',
+      handLimit: 14                 // 手札上限（従来通り）
     }
   };
+
+  // そのマッチの手札上限（モードで決まる。UI再設計3 仕様6項）。
+  // HAND_LIMIT は上級版／既定値として残し、判定は必ずこちらを通す。
+  function handLimitOf(state) {
+    var mc = state && state.config && state.config.modeConfig;
+    return (mc && mc.handLimit) || HAND_LIMIT;
+  }
 
   // ラウンド数（spec-v3 第4-1項）。デッキ6のみ専用数値。
   function roundsFor(mode, length, deckId) {
@@ -642,7 +652,7 @@
   function settleNonActiveHandLimit(state, actor, decide) {
     var target = opponentOf(actor);
     var pl = state.players[target];
-    var excess = pl.hand.length - HAND_LIMIT;
+    var excess = pl.hand.length - handLimitOf(state);
     if (excess <= 0) return;
     var ids = validateSelection(
       ask(state, decide, target, { kind: 'discardFromHand', count: excess }),
@@ -1525,12 +1535,13 @@
       case 'endTurn': {
         if (state.phase !== 'action') throw ruleError('endTurn: not in action phase');
         var discards = action.discards || [];
-        var required = Math.max(0, pl.hand.length - HAND_LIMIT) + state.turnState.cleanupExtra;
+        var limit = handLimitOf(state);
+        var required = Math.max(0, pl.hand.length - limit) + state.turnState.cleanupExtra;
         if (discards.length < required) {
           throw ruleError('endTurn: must discard at least ' + required + ' card(s)');
         }
-        if (pl.hand.length - discards.length > HAND_LIMIT) {
-          throw ruleError('endTurn: hand exceeds limit ' + HAND_LIMIT);
+        if (pl.hand.length - discards.length > limit) {
+          throw ruleError('endTurn: hand exceeds limit ' + limit);
         }
         var seenD = {};
         discards.forEach(function (id) {
@@ -1574,12 +1585,12 @@
     // ラウンド終了時ではなく「次の自分のターン開始時」に手札へ回収する。
     // 記録時点から所在が変わっている場合は、捨て札にある場合のみ戻す。
     // 回収の機会は1ラウンドに1回だけ（戻した後に再度記録はしない）。
-    // 回収の時点で手札が上限14枚に達している場合は回収できない（R-06）。
+    // 回収の時点で手札が上限（モード別の手札上限）に達している場合は回収できない（R-06）。
     // その場合も再試行はせず、その場で終了する（Q-20）：対象カードは
     // 捨て札に残り、記録は消費される（次のターン開始時に持ち越さない）。
     if (pl.flags.insuranceCard) {
       var insIdx = state.discardPile.indexOf(pl.flags.insuranceCard);
-      if (insIdx >= 0 && pl.hand.length < HAND_LIMIT) {
+      if (insIdx >= 0 && pl.hand.length < handLimitOf(state)) {
         state.discardPile.splice(insIdx, 1);
         pl.hand.push(pl.flags.insuranceCard);
         log(state, '保険証：捨てさせられたカードが手札に戻った');
@@ -2092,6 +2103,7 @@
   var api = {
     MODES: MODES,
     HAND_LIMIT: HAND_LIMIT,
+    handLimit: handLimitOf,
     SHIELD_LIMIT: SHIELD_LIMIT,
     roundsFor: roundsFor,
     createMatch: createMatch,

@@ -74,6 +74,11 @@
   }
   .ps-chip.completable { background: #2e6b46; font-weight: bold; }
   .ps-chip.done { background: #31597e; }
+  /* リーチのチップ（UI再設計3 仕様3項）：金色に発光させる */
+  .ps-chip.reach { background: #8a6d1e; font-weight: bold; box-shadow: 0 0 8px rgba(255,217,77,0.6); }
+  /* ターン終了の丸ボタンは小画面でも右端中央に常駐（仕様2項）。
+     グリッド行には数えず、絶対配置で浮かせるため縦予算には影響しない */
+  .end-turn-btn { width: 60px; height: 60px; min-height: 60px; font-size: 12px; right: 8px; }
   /* 「ほか◯件」チップ（UI-M04）：後続候補の件数の明示 */
   .ps-chip.ps-more { background: transparent; border: 1px dashed #54687a; color: #b9c6cf; }
   .player-zone { padding: 8px 0; }
@@ -222,4 +227,88 @@
   .game-main.gm-declare .progress-summary { min-height: 26px; }
   .game-main.gm-declare .ps-chip { padding-top: 2px; padding-bottom: 2px; }
   .game-main.gm-declare .action-dock { padding-top: 5px; padding-bottom: 5px; }
+}
+/* 高さ721〜840px帯（iPhone 12/13 mini の812px等）の全状態圧縮
+   （再設計3 QA D-01対応）。この帯は ≤720px帯の圧縮が効かず、固定行の
+   合計＋中央の縦積み必要量（約172px）が画面高を超え、812pxでは通常時
+   でも中央の山が切れる（QAアンカー：通常は835px以上でないと収まらない）。
+   ≤720px帯で実績のある手法（中央を横並びにしてラベルを省く＋固定行の
+   圧縮）を、この帯に限り全状態へ中程度に適用する。内訳（390px幅基準）：
+   固定行 −63px（行間gap 6→4で−10、相手肖像 76→60で−16、完成ストリップ
+   set-mini 40→34高＋行margin 6→4で両ゾーン計−16、プレイヤー帯は
+   スコア 24→20px と小肖像 48→42で−5、ゾーンpadding −8、進捗帯
+   min-height 40→36で−4、スペシャル棚チップ min-height 48→44で−4）、
+   中央の必要量は横並び化と山の縮小（山札 56×78／捨て札 64幅）で
+   約172→約96px。操作系（ボタン48px／宣言54px）と手札ラックのカード
+   実寸は縮めない。841px以上は従来の見た目を維持する（QAで通常+9等を
+   確認済みの帯域には触らない）。 */
+@media (max-width: 980px) and (min-height: 721px) and (max-height: 840px) {
+  .game-main { gap: 4px; }
+  .opponent-zone { padding: 4px 0; }
+  .player-zone { padding: 6px 0; }
+  .leader-portrait { width: 60px; height: 60px; }
+  .leader-portrait.small { width: 42px; height: 42px; }
+  .leader-score { font-size: 20px; }
+  .leader-bubble { left: 76px; }
+  .completed-strip-wrap { margin-top: 4px; }
+  .completed-strip { min-height: 36px; }
+  .set-mini { width: 26px; height: 34px; }
+  .progress-summary { min-height: 36px; }
+  .special-chip { min-height: 44px; }
+  /* 中央はバナーを山の横に並べ、ラベルを省く（≤720px帯と同じ手法） */
+  .center-zone { flex-direction: row; align-items: center; gap: 8px; padding: 3px 0; }
+  .center-zone .turn-banner { flex: 1; }
+  .center-zone .piles-row { flex: 0 0 auto; }
+  .center-zone .pile-label { display: none; }
+  .deck-visual { width: 56px; height: 78px; }
+  .discard-pile .card { width: 64px; }
+}
+/* 高さ721〜900px帯×宣言可能時／捨て札モード時の追加圧縮（D-01の主修正）。
+   QA実測では宣言時の固定行が最も重く（390×844で固定723px＋必要172px、
+   721pxでは約174px不足）、捨て札モードも同帯で不足する。宣言／捨て札の
+   状態クラス（.gm-declare／.gm-discard）が付いた時だけ、≤720／≤640帯の
+   gm-declare 圧縮と同じ考え方で固定行と中央を強く圧縮する。内訳
+   （390px幅基準）：固定行 −109px（行間gap 6→3で−15、相手肖像 76→48で
+   −28、スコア 24→18＋小肖像 48→36で自帯−8、完成ストリップ set-mini
+   30高＋min-height 32＋行margin 6→3で両ゾーン計−26、進捗帯 min-height
+   40→30で−10、スペシャル棚チップ min-height 48→40で−8、ゾーンpadding
+   −10、ドックpadding −4）、中央の必要量は横並び化＋山の縮小（山札
+   50×70／捨て札 54幅）で約172→約82px。合計の余裕は約199pxで、帯の下端
+   721pxでも宣言時＋25px／捨て札時＋62px（ラベル2行折返しでも＋43px）を
+   確保する。901px以上は圧縮なしでも宣言時が収まるため対象外。
+   操作系（ボタン48px／宣言54px）と手札ラックのカード実寸は縮めない。 */
+@media (max-width: 980px) and (min-height: 721px) and (max-height: 900px) {
+  .game-main.gm-declare, .game-main.gm-discard { gap: 3px; }
+  .game-main.gm-declare .opponent-zone, .game-main.gm-discard .opponent-zone { padding: 4px 0; }
+  .game-main.gm-declare .player-zone, .game-main.gm-discard .player-zone { padding: 5px 0; }
+  .game-main.gm-declare .leader-portrait:not(.small),
+  .game-main.gm-discard .leader-portrait:not(.small) { width: 48px; height: 48px; }
+  .game-main.gm-declare .leader-portrait.small,
+  .game-main.gm-discard .leader-portrait.small { width: 36px; height: 36px; }
+  .game-main.gm-declare .leader-bubble, .game-main.gm-discard .leader-bubble { left: 64px; }
+  .game-main.gm-declare .leader-score, .game-main.gm-discard .leader-score { font-size: 18px; }
+  .game-main.gm-declare .completed-strip-wrap,
+  .game-main.gm-discard .completed-strip-wrap { margin-top: 3px; }
+  .game-main.gm-declare .completed-strip,
+  .game-main.gm-discard .completed-strip { min-height: 32px; }
+  .game-main.gm-declare .set-mini, .game-main.gm-discard .set-mini { width: 26px; height: 30px; }
+  .game-main.gm-declare .progress-summary,
+  .game-main.gm-discard .progress-summary { min-height: 30px; padding-top: 3px; padding-bottom: 3px; }
+  .game-main.gm-declare .ps-chip, .game-main.gm-discard .ps-chip { padding-top: 2px; padding-bottom: 2px; }
+  .game-main.gm-declare .special-chip,
+  .game-main.gm-discard .special-chip { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
+  .game-main.gm-declare .action-dock,
+  .game-main.gm-discard .action-dock { padding-top: 6px; padding-bottom: 6px; }
+  .game-main.gm-declare .center-zone, .game-main.gm-discard .center-zone {
+    flex-direction: row; align-items: center; gap: 8px; padding: 3px 0;
+  }
+  .game-main.gm-declare .center-zone .turn-banner,
+  .game-main.gm-discard .center-zone .turn-banner { flex: 1; }
+  .game-main.gm-declare .center-zone .piles-row,
+  .game-main.gm-discard .center-zone .piles-row { flex: 0 0 auto; }
+  .game-main.gm-declare .center-zone .pile-label,
+  .game-main.gm-discard .center-zone .pile-label { display: none; }
+  .game-main.gm-declare .deck-visual, .game-main.gm-discard .deck-visual { width: 50px; height: 70px; }
+  .game-main.gm-declare .discard-pile .card,
+  .game-main.gm-discard .discard-pile .card { width: 54px; }
 }

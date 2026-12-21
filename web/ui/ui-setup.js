@@ -17,7 +17,9 @@
   // ===== 開始フロー =====
   function startFlow(cfg) {
     V.lastConfig = cfg;
-    V.animEnabled = cfg.animation !== false;
+    V.animEnabled = V.settings.animation !== false;
+    V.settings.choiceDraw = cfg.choiceDraw !== false;
+    V.saveSettings();
     var deckId = cfg.deckId;
     if (deckId === 'random') {
       var exclude = cfg.length === 'quick' ? ['deck6'] : [];
@@ -190,10 +192,48 @@
         mode: document.querySelector('input[name="mode"]:checked').value,
         cpuLevel: document.querySelector('input[name="cpu"]:checked').value,
         length: document.querySelector('input[name="length"]:checked').value,
-        choiceDraw: el('opt-choice-draw').checked,
-        animation: el('opt-animation').checked
+        choiceDraw: el('opt-choice-draw').checked
       });
     });
+
+    // ===== 画面遷移（タイトル→ホーム→対戦設定／遊び方／設定） =====
+    el('screen-title').addEventListener('click', function () {
+      if (window.AgariSound) window.AgariSound.play('tap');
+      showScreen('screen-home');
+    });
+    el('home-battle').addEventListener('click', function () { showScreen('screen-setup'); });
+    el('home-howto').addEventListener('click', function () { showScreen('screen-howto'); });
+    el('home-settings').addEventListener('click', function () { showScreen('screen-settings'); });
+    el('howto-back').addEventListener('click', function () { showScreen('screen-home'); });
+    el('settings-back').addEventListener('click', function () { showScreen('screen-home'); });
+    el('setup-back').addEventListener('click', function () { showScreen('screen-home'); });
+
+    // ===== 設定画面（localStorage保存。ui-common の V.settings が正） =====
+    el('opt-choice-draw').checked = V.settings.choiceDraw !== false;
+    var skipBox = el('set-skip-confirm');
+    var animBox = el('set-animation');
+    var muteBox = el('set-muted');
+    var volSlider = el('set-volume');
+    skipBox.checked = !!V.settings.skipConfirm;
+    animBox.checked = V.settings.animation !== false;
+    muteBox.checked = !!V.settings.muted;
+    volSlider.value = String(Math.round((V.settings.volume == null ? 0.8 : V.settings.volume) * 100));
+    skipBox.addEventListener('change', function () {
+      V.settings.skipConfirm = skipBox.checked; V.saveSettings();
+    });
+    animBox.addEventListener('change', function () {
+      V.settings.animation = animBox.checked;
+      V.animEnabled = animBox.checked;
+      V.saveSettings();
+    });
+    muteBox.addEventListener('change', function () {
+      V.settings.muted = muteBox.checked; V.saveSettings();
+    });
+    volSlider.addEventListener('input', function () {
+      V.settings.volume = Number(volSlider.value) / 100; V.saveSettings();
+    });
+    // 音量・ミュートの初期値をサウンド側へ反映する
+    V.saveSettings();
 
     // 進捗・ログのシート開閉と、手札の並び替え
     el('progress-summary').addEventListener('click', function () { V.openSheet('progress'); });

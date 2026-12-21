@@ -94,15 +94,71 @@
       '手札 ' + me.hand.length + '枚／完成 ' + me.completed.length + 'つ' +
       (me.shields.length ? '／シールド×' + me.shields.length : '') +
       (G.barrierActive(st, 0) ? '／結界が有効' : '');
+    // 手札枚数チップ「◯/上限」（UI再設計3 仕様4項）。上限はモード別
+    var hc = el('hand-count');
+    if (hc) hc.textContent = me.hand.length + '/' + UI.handLimit(st);
     renderCompletedStrip(el('my-completed'), me, 0);
     renderMySpecials();
     renderHand();
     renderActions();
     renderProgress();
+    renderEndTurnBtn();
     // 詳細パネルは開いたままアクションが解決されることがあるため、毎回
     // 最新の状態で組み直す（開いていないときは案内文になる。QA軽微指摘1）
     buildDetail();
     maybeTurnFlash(st);
+    maybeDeclareCutin(st);
+  }
+
+  // 宣言可能への遷移でカットインを出す（UI再設計3 仕様3項）。
+  // 自分の行動フェーズで、宣言候補が「無い→有る」に変わった瞬間だけ。
+  // CPU再生中（busy）や相手ターンでは出さない。
+  function maybeDeclareCutin(st) {
+    var declarable = !V.busy && st.current === 0 && st.phase === 'action' &&
+      G.listLegalDeclarations(st, 0).length > 0;
+    if (declarable && !V.wasDeclarable) {
+      V.declarePulse = true;
+      // renderActions はこの関数より先に走るため、遷移した描画では
+      // ボタン生成時に declarePulse がまだ立っていない。生成済みの
+      // 主ボタンへ直接クラスを足し、同じ描画でパルスを始める（D-02）
+      var dm = document.querySelector('#declare-bar .declare-main');
+      if (dm) dm.classList.add('declare-pulse');
+      showCutin('宣言できる！');
+      if (window.AgariSound) window.AgariSound.play('reach');
+    }
+    if (!declarable) V.declarePulse = false;
+    V.wasDeclarable = declarable;
+  }
+  var cutinTimer = null;
+  function showCutin(text) {
+    var node = el('cutin-banner');
+    if (!node) return;
+    node.querySelector('.cutin-text').textContent = text;
+    node.hidden = false;
+    node.classList.remove('show');
+    void node.offsetWidth;
+    node.classList.add('show');
+    clearTimeout(cutinTimer);
+    cutinTimer = setTimeout(function () {
+      node.hidden = true;
+      node.classList.remove('show');
+    }, 1100);
+  }
+
+  // リーチ状態（あと1枚で完成）の役と、その役の手札側カードの集合
+  // （UI再設計3 仕様3項）。完成不可と確定した役はリーチに含めない。
+  function reachInfo(st, p) {
+    var status = G.patternStatus(st, p);
+    var patternIds = {};
+    var haveNames = {};
+    status.forEach(function (s) {
+      if (s.completedCount > 0) return;
+      if (s.missing.length !== 1) return;
+      if (s.availability === 'impossible') return;
+      patternIds[s.patternId] = true;
+      s.have.forEach(function (nm) { haveNames[nm] = true; });
+    });
+    return { patternIds: patternIds, haveNames: haveNames };
   }
 
   // リーダー肖像（第2次仕様 第8項）：leader-art.js の差し替えマップで解決し、
@@ -197,10 +253,16 @@
       chip.appendChild(infoBtn);
       // UI-H01：本体タップでは即使用しない。詳細を開き、詳細内の
       // 「使用する」ボタンで確定する（誤操作で消費しないため）。
+      // ただし確認省略ONのときは、本体タップでそのまま使う
+      // （UI再設計3 仕様2項。使えないスペシャルは従来通り詳細で理由を見る）。
       if (specialUsableNow(st, entry)) chip.classList.add('usable');
       else chip.classList.add('plain');
       chip.classList.add('clickable');
       chip.addEventListener('click', function () {
+        if (V.settings.skipConfirm && specialUsableNow(st, entry)) {
+          runAction({ type: 'special', specialId: entry.id });
+          return;
+        }
         showSpecialDetail(entry);
       });
       node.appendChild(chip);
@@ -255,6 +317,7 @@
       });
     }
     var ids = sortedHandIds(st);
+    var reach = reachInfo(st, 0);
     var n = ids.length;
     var wide = window.innerWidth > 980;
     // clientWidth はラックの横padding（2px×2）を含むため、そのぶんを差し
@@ -283,13 +346,28 @@
         var spent = G.isSpentInstance(st, id);
         var opts = { spent: spent, note: spent ? '使用済み' : null, dataIid: id };
         if (declareCards[id]) opts.extraClass = 'declare-hint';
+        // リーチ役の手札側カードは光らせる（UI再設計3 仕様3項）
+        if (reach.haveNames[name]) {
+          opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'reach-glow';
+        }
+        // 捨て札モードでは対象の手札全体を光らせる（仕様4項）
+        if (canOperate && V.pickMode === 'discard') {
+          opts.extraClass = (opts.extraClass ? opts.extraClass + ' ' : '') + 'discard-target';
+        }
         if (canOperate && V.pickMode === 'effect') {
           if (UI.cardEffectUsable(st, 0, id)) {
             // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）。
             // 1回目の時点でドックに名前と効果文が出る（UI-H01）。
+            // 確認省略ONのときは1タップで即使用する（UI再設計3 仕様2項）。
             if (V.effectPickId === id) opts.selected = true;
             opts.onClick = function () {
-              if (V.effectPickId === id) {
+              if (V.settings.skipConfirm) {
+                V.pickMode = null;
+                V.effectPickId = null;
+                V.effectDenyId = null;
+                V.inspectId = null;
+                runAction({ type: 'cardEffect', cardId: id });
+              } else if (V.effectPickId === id) {
                 V.pickMode = null;
                 V.effectPickId = null;
                 V.effectDenyId = null;
@@ -339,6 +417,12 @@
         // 演出の着地点になっている間は実カードを隠す（UI-M02）
         if (fxHiddenActive('hand:' + id)) d.style.visibility = 'hidden';
         attachDetailHover(d, name, 0, id);
+        // ドラッグ操作（UI再設計3 仕様2項）：自分の行動フェーズで、
+        // 捨て札モード以外のときに場へドラッグできる
+        if (canOperate && V.pickMode !== 'discard') {
+          d.classList.add('draggable');
+          attachDrag(d, id);
+        }
         row.appendChild(d);
       });
       node.appendChild(row);
@@ -348,6 +432,109 @@
       sortBtn.textContent = '並び替え：' +
         (V.handSortMode === 'name' ? '名前順' : V.handSortMode === 'pattern' ? 'パターン関連順' : 'そのまま');
     }
+  }
+
+  // ===== ドラッグ操作（UI再設計3 仕様2項） =====
+  // Pointer Events でタッチ／マウス共通に扱う。一定距離を超えたら
+  // ドラッグ開始とし、カードの複製（ゴースト）がポインタに追随する。
+  // 場（中央ゾーン）の上で離すと文脈に合った行動に入り、対象外で
+  // 離すとキャンセルして手札に戻る（ゴーストは消えるだけ）。
+  function attachDrag(elm, id) {
+    elm.addEventListener('pointerdown', function (ev) {
+      if (V.busy || V.currentRunner || V.dragState) return;
+      if (ev.button != null && ev.button !== 0) return;
+      var startX = ev.clientX, startY = ev.clientY;
+      var drag = { id: id, ghost: null, active: false };
+      V.dragState = drag;
+      try { elm.setPointerCapture(ev.pointerId); } catch (e) { /* 環境により無い */ }
+      var onMove = function (mv) {
+        if (!drag.active) {
+          if (Math.abs(mv.clientX - startX) + Math.abs(mv.clientY - startY) < 12) return;
+          drag.active = true;
+          var rect = elm.getBoundingClientRect();
+          var g = elm.cloneNode(true);
+          g.classList.add('drag-ghost');
+          g.style.width = rect.width + 'px';
+          g.style.height = rect.height + 'px';
+          document.body.appendChild(g);
+          drag.ghost = g;
+          var zone = el('drop-zone');
+          if (zone) zone.classList.add('drop-ready');
+        }
+        drag.ghost.style.left = (mv.clientX - drag.ghost.offsetWidth / 2) + 'px';
+        drag.ghost.style.top = (mv.clientY - drag.ghost.offsetHeight * 0.7) + 'px';
+        var zone2 = el('drop-zone');
+        if (zone2) {
+          var zr = zone2.getBoundingClientRect();
+          var inside = mv.clientX >= zr.left && mv.clientX <= zr.right &&
+            mv.clientY >= zr.top && mv.clientY <= zr.bottom;
+          zone2.classList.toggle('drop-hot', inside);
+        }
+      };
+      var finish = function (up) {
+        elm.removeEventListener('pointermove', onMove);
+        elm.removeEventListener('pointerup', finish);
+        elm.removeEventListener('pointercancel', finish);
+        var wasActive = drag.active;
+        if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
+        var zone = el('drop-zone');
+        if (zone) zone.classList.remove('drop-ready', 'drop-hot');
+        V.dragState = null;
+        if (!wasActive) return; // ただのタップ（クリック処理に任せる）
+        V.suppressClickUntil = Date.now() + 400;
+        if (!up || up.type === 'pointercancel') return;
+        var zr2 = zone ? zone.getBoundingClientRect() : null;
+        var inside2 = zr2 && up.clientX >= zr2.left && up.clientX <= zr2.right &&
+          up.clientY >= zr2.top && up.clientY <= zr2.bottom;
+        if (inside2) dropCardToField(id);
+      };
+      elm.addEventListener('pointermove', onMove);
+      elm.addEventListener('pointerup', finish);
+      elm.addEventListener('pointercancel', finish);
+    });
+  }
+
+  // 場へドロップしたカードの文脈に合った行動（UI再設計3 仕様2項）：
+  // 宣言に使えるカードなら宣言フロー（最も高得点の候補）、効果モード中
+  // なら効果の確定、それ以外で効果に使えるカードなら効果使用。
+  // どれにも当たらないカードは理由を出して手札に戻す。
+  function dropCardToField(id) {
+    var st = V.session.state;
+    if (V.busy || st.current !== 0 || st.phase !== 'action') return;
+    var name = st.cards[id];
+    if (V.pickMode === 'effect') {
+      if (UI.cardEffectUsable(st, 0, id)) {
+        V.pickMode = null;
+        V.effectPickId = null;
+        V.effectDenyId = null;
+        V.inspectId = null;
+        runAction({ type: 'cardEffect', cardId: id });
+      } else {
+        V.effectPickId = null;
+        V.effectDenyId = id;
+        showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+        render();
+      }
+      return;
+    }
+    var candidates = G.listLegalDeclarations(st, 0).filter(function (c) {
+      return c.cardIds.indexOf(id) >= 0;
+    });
+    if (candidates.length) {
+      candidates.sort(function (a, b) { return b.score - a.score; });
+      var c = candidates[0];
+      V.inspectId = null;
+      runAction({ type: 'declare', patternId: c.patternId, cardIds: c.cardIds });
+      return;
+    }
+    if (UI.cardEffectUsable(st, 0, id)) {
+      runAction({ type: 'cardEffect', cardId: id });
+      return;
+    }
+    V.noticeText = name + ' は今は場に出せません（' + effectDenyReason(st, id) + '）';
+    V.inspectId = id;
+    showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+    render();
   }
 
   // 効果モードで使えないカードの理由（UI-H01）。最終判定はエンジン側で、
@@ -392,10 +579,11 @@
     clear(dbar);
     var dock = el('action-dock');
     if (dock) dock.classList.remove('has-declare');
-    // 宣言時のレイアウト圧縮は .game-main のクラスで伝える（:has 非対応
-    // 端末でも効かせるため。components.css の .gm-declare ルール参照）
+    // 宣言時／捨て札モード時のレイアウト圧縮は .game-main のクラスで
+    // 伝える（:has 非対応端末でも効かせるため。components.css の
+    // .gm-declare／.gm-discard ルール参照）
     var gm = document.querySelector('.game-main');
-    if (gm) gm.classList.remove('gm-declare');
+    if (gm) { gm.classList.remove('gm-declare'); gm.classList.remove('gm-discard'); }
     if (V.noticeText) bar.appendChild(h('span', 'notice', V.noticeText));
     if (V.busy || !V.session) return;
 
@@ -446,7 +634,9 @@
           st.cards[V.effectDenyId] + '：' + effectDenyReason(st, V.effectDenyId)));
       } else {
         bar.appendChild(h('span', 'bar-label',
-          'カード効果に使うカードを手札から選んでください'));
+          V.settings.skipConfirm
+            ? 'カード効果に使うカードを手札からタップしてください（タップで即使用します）'
+            : 'カード効果に使うカードを手札から選んでください'));
       }
       var bCancelE = h('button', '', 'やめる');
       bCancelE.addEventListener('click', function () {
@@ -456,11 +646,19 @@
       return;
     }
     if (V.pickMode === 'discard') {
+      // 捨て札モード中は宣言時と同じ帯域圧縮を効かせる（D-01対応）
+      if (gm) gm.classList.add('gm-discard');
       var required = UI.requiredDiscards(st, 0);
       var chosen = Object.keys(V.discardSelection).length;
-      bar.appendChild(h('span', 'bar-label',
-        '捨てるカードを選んでください：' + chosen + '枚選択中' +
-        (required > 0 ? '（最低 ' + required + ' 枚）' : '（任意）')));
+      // 捨て札の要否と残り枚数を明示する（UI再設計3 仕様4項）：
+      // 必要がある時は「あと◯枚捨ててください」、無い時は任意であることと
+      // 「そのまま終われる」ことを出す。丸ボタン側にも同じ残りが出る。
+      bar.appendChild(h('span', 'bar-label discard-status',
+        required > 0
+          ? '手札が上限を超えています。あと ' + (required - chosen) + ' 枚捨ててください' +
+            '（' + chosen + '枚選択中／必要 ' + required + ' 枚）'
+          : '捨てるカードを選んでください（任意：選ばなくてもそのまま終われます）' +
+            '（' + chosen + '枚選択中）'));
       var bOk = h('button', 'primary', '確定してターンを終える');
       bOk.disabled = chosen < required;
       bOk.addEventListener('click', function () {
@@ -479,6 +677,14 @@
     }
 
     // 通常のアクション
+    // 選択中のカードの明示（UI再設計3 仕様2項）：タップで持ち上げた
+    // カードは、ドックに「選択中：名前（効果文）」を常時出す
+    if (V.inspectId != null && st.players[0].hand.indexOf(V.inspectId) >= 0) {
+      var selName = st.cards[V.inspectId];
+      var selEff = G.cardEffectFor(st, selName);
+      bar.appendChild(h('span', 'bar-label sel-label',
+        '選択中：' + selName + '（' + (selEff ? describeEffect(selEff) : '効果なし') + '）'));
+    }
     var anyEffect = st.players[0].hand.some(function (id) {
       return UI.cardEffectUsable(st, 0, id);
     });
@@ -490,7 +696,13 @@
     });
     bar.appendChild(bEff);
 
-    var bEnd = h('button', '', 'ターンを終える');
+    // ターン終了は右端の丸ボタンが主役（UI再設計3 仕様2項）。ドック側には
+    // 「捨てるカードを選んでから終える」導線だけを残す。捨てる必要が
+    // 無い場合は任意であることを明示する（仕様4項）。
+    var requiredNow = UI.requiredDiscards(st, 0);
+    var bEnd = h('button', '', requiredNow > 0
+      ? 'ターンを終える（' + requiredNow + '枚捨てる）'
+      : 'カードを捨てて終える（任意）');
     bEnd.addEventListener('click', function () {
       V.pickMode = 'discard';
       V.discardSelection = {};
@@ -511,7 +723,8 @@
         var label = (i === 0 ? '完成宣言：' : '') +
           (pat ? pat.name : c.patternId) + '（' + c.score + '点）' +
           (c.usesJoker ? '［ジョーカー使用］' : '') + (c.usesWild ? '［粘土使用］' : '');
-        var b = h('button', 'declare-btn ' + (i === 0 ? 'declare-main' : 'declare-chip'), label);
+        var b = h('button', 'declare-btn ' + (i === 0 ? 'declare-main' : 'declare-chip') +
+          (i === 0 && V.declarePulse ? ' declare-pulse' : ''), label);
         b.addEventListener('click', function () {
           V.inspectId = null;
           runAction({ type: 'declare', patternId: c.patternId, cardIds: c.cardIds });
@@ -520,6 +733,75 @@
       });
     }
   }
+
+  // ===== ターン終了の丸ボタン（UI再設計3 仕様2項） =====
+  // 画面右端に常駐する丸ボタン。自分のターンは「ターン終了」、相手
+  // ターン中は「相手のターン」に変わる状態表示兼用（ハースストーン式）。
+  // 捨て札モード中は残り枚数／確定ボタンになる（仕様4項）。
+  function renderEndTurnBtn() {
+    var btn = el('end-turn-btn');
+    if (!btn) return;
+    var label = btn.querySelector('.et-label');
+    var st = V.session ? V.session.state : null;
+    if (!st || st.phase === 'roundEnd' || st.phase === 'matchEnd' || st.phase === 'setup') {
+      btn.hidden = true;
+      return;
+    }
+    btn.hidden = false;
+    var text = 'ターン終了';
+    var enabled = false;
+    var mode = '';
+    if (st.current === 1) {
+      text = '相手のターン';
+      mode = 'cpu';
+    } else if (st.phase === 'draw') {
+      text = 'ターン終了';
+      mode = 'wait';
+    } else if (V.pickMode === 'discard') {
+      var required = UI.requiredDiscards(st, 0);
+      var chosen = Object.keys(V.discardSelection).length;
+      if (required > chosen) { text = 'あと' + (required - chosen) + '枚'; mode = 'need'; }
+      else { text = '確定'; enabled = true; mode = 'ready'; }
+    } else if (V.pickMode === 'effect') {
+      text = 'ターン終了';
+      mode = 'wait';
+    } else if (!V.busy && !V.currentRunner) {
+      enabled = true;
+      mode = 'ready';
+    }
+    if (label) label.textContent = text;
+    btn.disabled = !enabled;
+    btn.setAttribute('data-mode', mode);
+  }
+
+  function onEndTurnBtn() {
+    var st = V.session ? V.session.state : null;
+    if (!st || V.busy || V.currentRunner) return;
+    if (st.current !== 0 || st.phase !== 'action') return;
+    if (V.pickMode === 'discard') {
+      // 必要枚数がそろっている時だけ確定できる（不足時はボタンが無効）
+      var required = UI.requiredDiscards(st, 0);
+      var ids = Object.keys(V.discardSelection);
+      if (ids.length < required) return;
+      V.pickMode = null;
+      V.discardSelection = {};
+      runAction({ type: 'endTurn', discards: ids });
+      return;
+    }
+    if (V.pickMode) return;
+    // 捨てる必要がある時は、まず捨て札モードに入って要否を見せる。
+    // 必要が無い時はそのまま終える（仕様4項：「そのまま終われます」）。
+    if (UI.requiredDiscards(st, 0) > 0) {
+      V.pickMode = 'discard';
+      V.discardSelection = {};
+      V.inspectId = null;
+      render();
+      return;
+    }
+    runAction({ type: 'endTurn', discards: [] });
+  }
+  var endTurnBtnEl = el('end-turn-btn');
+  if (endTurnBtnEl) endTurnBtnEl.addEventListener('click', onEndTurnBtn);
 
   // 進捗の近さ順：完成可能→あと1枚→あと2枚…→完成済み（仕様4-3）
   function sortByCloseness(status) {
@@ -546,6 +828,13 @@
       var row = h('div', 'pattern-row');
       var head = h('div', 'p-head');
       var nameSpan = h('span', 'p-name', s.name);
+      // リーチ（あと1枚）の役は行ごと光らせ、バッジも付ける（仕様3項）
+      var isReach = s.completedCount === 0 && s.missing.length === 1 &&
+        s.availability !== 'impossible';
+      if (isReach) {
+        row.classList.add('reach-row');
+        nameSpan.appendChild(h('span', 'badge reach', 'リーチ'));
+      }
       if (s.availability === 'completable') nameSpan.appendChild(h('span', 'badge completable', '完成可能'));
       else if (s.availability === 'hard') nameSpan.appendChild(h('span', 'badge hard', '入手困難'));
       else if (s.availability === 'impossible') nameSpan.appendChild(h('span', 'badge impossible', '完成不可'));
@@ -627,6 +916,7 @@
     sortedStatus.forEach(function (s) {
       if (s.completedCount > 0) items.push({ cls: 'ps-chip done', text: s.name + ' 完成' });
       else if (s.missing.length === 0) items.push({ cls: 'ps-chip completable', text: s.name + ' 完成可能！' });
+      else if (s.missing.length === 1 && s.availability !== 'impossible') items.push({ cls: 'ps-chip reach', text: s.name + ' リーチ！' });
       else if (s.availability !== 'impossible') items.push({ cls: 'ps-chip', text: s.name + ' あと' + s.missing.length + '枚' });
     });
     if (!items.length) {
@@ -1151,11 +1441,43 @@
       return;
     }
     if (runner.done) {
+      var doneAction = runner.action;
       V.currentRunner = null;
       render();
       playFx(V.fxBefore, V.fxHint);
       V.fxBefore = null;
+      presentPlayerAction(doneAction);
       postAction();
+    }
+  }
+
+  // プレイヤーの行動の見せ方（音と効果演出。仕様3項・5項）
+  function presentPlayerAction(action) {
+    var st = V.session.state;
+    var S = window.AgariSound;
+    switch (action.type) {
+      case 'draw':
+        if (S) S.play('draw');
+        break;
+      case 'cardEffect': {
+        var nm = st.cards[action.cardId];
+        var eff = nm ? G.cardEffectFor(st, nm) : null;
+        if (S) { S.play('play'); if (eff) S.play('effect'); }
+        if (nm) showEffectBanner(nm, describeEffect(eff), 'カード効果');
+        break;
+      }
+      case 'special': {
+        var def = SP.byId[action.specialId];
+        if (S) S.play('effect');
+        if (def) showEffectBanner(def.name, describeEffect(def.effect), 'スペシャル', true);
+        break;
+      }
+      case 'declare':
+        if (S) S.play('declare');
+        break;
+      case 'endTurn':
+        if (S) S.play('turnend');
+        break;
     }
   }
 
@@ -1168,20 +1490,122 @@
     maybeCpuTurn();
   }
 
+  // ===== CPUターンの段階再生（UI再設計3 仕様3項） =====
+  // 一括処理をやめ、ui-core のプレビューで得たステップ（ドロー／
+  // スペシャル／宣言／カード効果／ターン終了）を1手ずつ、状態を
+  // 差し替えながら見せる。1手600〜900ms目安。再生中に画面をタップ
+  // すると早送り（残りの間隔を短縮）する。プレビューが作れない場合は
+  // 従来の一括実行にフォールバックする。
   function maybeCpuTurn() {
     var st = V.session.state;
     if (!st || st.phase !== 'draw' || st.current !== 1 || V.busy) return;
     V.busy = true;
     render();
     setTimeout(function () {
-      var before = snapshotState(V.session.state);
-      var notes = UI.runCpuTurn(V.session);
-      notes.forEach(function (n) { logLine(autoNoteText(n), 'log-auto'); });
-      V.busy = false;
-      render();
-      playFx(before, { actor: 'cpu' });
-      postAction();
+      var playback = null;
+      try { playback = UI.beginCpuTurnPlayback(V.session); } catch (e) { playback = null; }
+      if (!playback || !playback.steps.length) {
+        var before = snapshotState(V.session.state);
+        var notes = UI.runCpuTurn(V.session);
+        notes.forEach(function (n) { logLine(autoNoteText(n), 'log-auto'); });
+        V.busy = false;
+        render();
+        playFx(before, { actor: 'cpu' });
+        postAction();
+        return;
+      }
+      V.cpuPlayback = { playback: playback, index: 0 };
+      V.cpuFastForward = false;
+      playCpuStep(snapshotState(V.session.state));
     }, 650);
+  }
+
+  function playCpuStep(prevSnapshot) {
+    var cp = V.cpuPlayback;
+    if (!cp) return;
+    var playback = cp.playback;
+    if (cp.index >= playback.steps.length) {
+      V.cpuPlayback = null;
+      V.cpuFastForward = false;
+      V.busy = false;
+      postAction();
+      return;
+    }
+    var step = playback.steps[cp.index];
+    UI.commitCpuStep(V.session, playback, cp.index);
+    step.notes.forEach(function (n) { logLine(autoNoteText(n), 'log-auto'); });
+    syncEngineLog();
+    render();
+    playFx(prevSnapshot, { actor: 'cpu', type: step.action.type, choice: step.action.choice });
+    presentCpuStep(step);
+    cp.index++;
+    var base = step.action.type === 'draw' ? 750 : 850;
+    var delay = V.cpuFastForward ? 80 : base;
+    cp.timer = setTimeout(function () {
+      playCpuStep(snapshotState(V.session.state));
+    }, delay);
+  }
+
+  // CPUの1手の見せ方（音と効果演出。仕様3項・5項）
+  function presentCpuStep(step) {
+    var st = V.session.state;
+    var S = window.AgariSound;
+    switch (step.action.type) {
+      case 'draw':
+        if (S) S.play('draw');
+        break;
+      case 'cardEffect': {
+        var nm = step.action.cardId != null ? st.cards[step.action.cardId] : '';
+        var eff = nm ? G.cardEffectFor(st, nm) : null;
+        if (S) { S.play('play'); if (eff) S.play('effect'); }
+        if (nm) showEffectBanner(nm, describeEffect(eff), 'CPUのカード効果');
+        break;
+      }
+      case 'special': {
+        var def = SP.byId[step.action.specialId];
+        if (S) S.play('effect');
+        if (def) showEffectBanner(def.name, describeEffect(def.effect), 'CPUのスペシャル', true);
+        break;
+      }
+      case 'declare':
+        if (S) S.play('declare');
+        break;
+      case 'endTurn':
+        if (S) S.play('turnend');
+        break;
+    }
+  }
+
+  // 再生中の画面タップで早送り（ゴースト演出のタップスキップと共存させる）
+  document.addEventListener('pointerdown', function () {
+    if (V.cpuPlayback) V.cpuFastForward = true;
+  }, true);
+
+  // ===== 効果演出（UI再設計3 仕様3項） =====
+  // 効果が解決した時、そのカードを中央に拡大し、効果文バナーを短く出す。
+  var effectBannerTimer = null;
+  function showEffectBanner(name, text, sub, isSpecial) {
+    var node = el('effect-banner');
+    if (!node) return;
+    clear(node);
+    if (!isSpecial) {
+      var visual = cardEl(name, { extraClass: 'effect-banner-card', badge: false });
+      node.appendChild(visual);
+    }
+    var cap = h('div', 'effect-banner-cap');
+    if (sub) cap.appendChild(h('div', 'effect-banner-sub', sub));
+    cap.appendChild(h('div', 'effect-banner-name', name));
+    cap.appendChild(h('div', 'effect-banner-text', text || ''));
+    node.appendChild(cap);
+    node.hidden = false;
+    node.classList.remove('show');
+    void node.offsetWidth;
+    node.classList.add('show');
+    clearTimeout(effectBannerTimer);
+    effectBannerTimer = setTimeout(function () {
+      node.hidden = true;
+      node.classList.remove('show');
+    }, 1050);
   }
 
   // --- モーダルの土台 ---
@@ -1350,16 +1774,58 @@
     return { lines: lines, s: s };
   }
 
+  // ===== 勝敗演出（UI再設計3 仕様3項） =====
+  // ラウンド終了時とマッチ終了時に、全画面の結果オーバーレイを出す：
+  // 大きな WIN／LOSE 文字＋スコア内訳＋次の行動ボタン、の2段構え。
+  function openResultOverlay(titleText, titleClass, soundName) {
+    var overlay = el('result-overlay');
+    var title = el('result-title');
+    var body = el('result-body');
+    var actions = el('result-actions');
+    clear(body);
+    clear(actions);
+    title.textContent = titleText;
+    title.className = 'result-title ' + titleClass;
+    overlay.hidden = false;
+    overlay.classList.remove('show');
+    void overlay.offsetWidth;
+    overlay.classList.add('show');
+    V.busy = true;
+    if (soundName && window.AgariSound) window.AgariSound.play(soundName);
+    return { body: body, actions: actions };
+  }
+  function closeResultOverlay() {
+    var overlay = el('result-overlay');
+    if (overlay) {
+      overlay.hidden = true;
+      overlay.classList.remove('show');
+    }
+    V.busy = false;
+  }
+  function resultButton(actions, label, primary, onClick) {
+    var b = h('button', primary ? 'primary' : '', label);
+    b.addEventListener('click', onClick);
+    actions.appendChild(b);
+    return b;
+  }
+
   function showRoundResult() {
     var st = V.session.state;
     var rr = st.roundResult;
-    openModal('ラウンド' + rr.round + ' の結果');
-    var body = el('modal-body');
-    body.appendChild(h('p', 'result-big', rr.agariPlayer === null ? '流れ（上がりなし）' :
-      (rr.agariPlayer === 0 ? 'あなたが上がりました！' : 'CPUが上がりました')));
+    var titleText = rr.agariPlayer === null ? '流れ' :
+      (rr.agariPlayer === 0 ? 'WIN' : 'LOSE');
+    var titleClass = rr.agariPlayer === null ? 'draw' :
+      (rr.agariPlayer === 0 ? 'win' : 'lose');
+    var parts = openResultOverlay(titleText, titleClass,
+      rr.agariPlayer === null ? null : (rr.agariPlayer === 0 ? 'win' : 'lose'));
+    var body = parts.body;
+    body.appendChild(h('p', 'result-sub',
+      'ラウンド' + rr.round + '：' +
+      (rr.agariPlayer === null ? '上がりなし（流れ）' :
+        (rr.agariPlayer === 0 ? 'あなたが上がりました！' : 'CPUが上がりました'))));
     [0, 1].forEach(function (p) {
       var r = scoreRows(st, p);
-      var sec = h('div', '');
+      var sec = h('div', 'result-sec');
       sec.appendChild(h('h4', '', p === 0 ? 'あなた' : 'CPU'));
       if (r.lines.length) {
         var ul = h('ul', '');
@@ -1375,8 +1841,8 @@
       sec.appendChild(h('p', '', '累計：' + st.scores[p] + '点'));
       body.appendChild(sec);
     });
-    modalButton('次のラウンドへ', true, function () {
-      closeModal();
+    resultButton(parts.actions, '次のラウンドへ', true, function () {
+      closeResultOverlay();
       G.nextRound(V.session.state);
       syncEngineLog();
       render();
@@ -1388,9 +1854,12 @@
   function showMatchResult() {
     var st = V.session.state;
     var mr = st.matchResult;
-    openModal('対戦結果');
-    var body = el('modal-body');
-    body.appendChild(h('p', 'result-big',
+    var titleText = mr.winner === null ? 'DRAW' : (mr.winner === 0 ? 'WIN' : 'LOSE');
+    var titleClass = mr.winner === null ? 'draw' : (mr.winner === 0 ? 'win' : 'lose');
+    var parts = openResultOverlay(titleText, titleClass,
+      mr.winner === null ? null : (mr.winner === 0 ? 'win' : 'lose'));
+    var body = parts.body;
+    body.appendChild(h('p', 'result-sub',
       mr.winner === null ? '引き分け' : (mr.winner === 0 ? 'あなたの勝ち！' : 'CPUの勝ち')));
     var table = h('table', 'score-table');
     var tr1 = h('tr', '');
@@ -1406,14 +1875,14 @@
       table.appendChild(tr);
     });
     body.appendChild(table);
-    modalButton('もう一度（同じ設定）', true, function () {
-      closeModal();
+    resultButton(parts.actions, 'もう一度（同じ設定）', true, function () {
+      closeResultOverlay();
       V.startFlow(V.lastConfig);
     });
-    modalButton('設定に戻る', false, function () {
-      closeModal();
+    resultButton(parts.actions, 'メニューへ', false, function () {
+      closeResultOverlay();
       V.session = null;
-      showScreen('screen-setup');
+      showScreen('screen-home');
     });
   }
 
@@ -1427,4 +1896,8 @@
   V.showSpecialDetail = showSpecialDetail;
   V.closeCardDetail = closeCardDetail;
   V.playDealFx = playDealFx;
+  V.showEffectBanner = showEffectBanner;
+  V.dropCardToField = dropCardToField;
+  V.renderEndTurnBtn = renderEndTurnBtn;
+  V.onEndTurnBtn = onEndTurnBtn;
 })();

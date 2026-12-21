@@ -6,6 +6,7 @@
    ゾーンの箱は置かず、要素がマットの上に浮く。緑フェルト＋周辺減光＋
    かすかな織り目で「AIっぽいフラットな箱並び」を避ける。 */
 .game-main {
+  position: relative;
   background:
     radial-gradient(130% 100% at 50% 0%, rgba(255,255,255,0.07), rgba(255,255,255,0) 55%),
     repeating-linear-gradient(0deg, rgba(255,255,255,0.014) 0 2px, rgba(0,0,0,0.014) 2px 4px),
@@ -390,4 +391,144 @@
 @media (prefers-reduced-motion: reduce) {
   #turn-flash.show .flash-text { animation-duration: 0.2s; }
   .hand-rack .card { transition: none; }
+}
+
+/* ===== UI再設計3：バッジ／丸ボタン／ドラッグ／演出 ===== */
+/* 効果ジャンルバッジ（仕様4項）：カード左上の丸バッジ。色と1文字で
+   ジャンルを区別する。効果が無い（無効な）カードには付かない */
+.genre-badge {
+  position: absolute; top: 3px; left: 3px; z-index: 3;
+  min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px;
+  color: #fff; font-size: 11px; font-weight: bold; line-height: 18px; text-align: center;
+  border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  pointer-events: none;
+}
+/* 手札枚数チップ「◯/上限」（仕様4項） */
+.hand-count {
+  background: #1b2831; color: #ffd98a; font-weight: bold; border-radius: 999px;
+  padding: 3px 10px; font-size: 13px; white-space: nowrap; flex: 0 0 auto;
+  border: 1px solid rgba(255,217,138,0.35);
+}
+/* ターン終了の丸ボタン（仕様2項）：右端に常駐し、状態表示を兼ねる。
+   相手ターン中は裏返った色で「相手のターン」と出す */
+.end-turn-btn {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  width: 68px; height: 68px; min-height: 68px; border-radius: 50%; z-index: 30;
+  padding: 4px; display: flex; align-items: center; justify-content: center;
+  text-align: center; font-size: 13px; font-weight: bold; line-height: 1.25;
+  background: radial-gradient(circle at 35% 30%, #3f9161, #2e6b46 70%);
+  border: 3px solid #57b87c; color: #eafff2;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+}
+.end-turn-btn:disabled { opacity: 0.92; cursor: default; }
+.end-turn-btn[data-mode="cpu"] {
+  background: radial-gradient(circle at 35% 30%, #4a6076, #374958 70%);
+  border-color: #54687a; color: #cfd9df;
+}
+.end-turn-btn[data-mode="wait"] { border-color: #54687a; color: #b9c6cf; }
+.end-turn-btn[data-mode="need"] {
+  background: radial-gradient(circle at 35% 30%, #c2a437, #8a6d1e 70%);
+  border-color: #ffd94d; color: #fff8dc;
+}
+.end-turn-btn[data-mode="ready"]:not(:disabled) {
+  box-shadow: 0 0 0 2px rgba(87,184,124,0.5), 0 0 16px rgba(87,184,124,0.55), 0 4px 14px rgba(0,0,0,0.5);
+}
+/* ドラッグ（仕様2項） */
+.card.draggable { touch-action: none; cursor: grab; }
+.drag-ghost {
+  position: fixed; z-index: 90; pointer-events: none; opacity: 0.92;
+  transform: rotate(-3deg) scale(1.05); box-shadow: 0 14px 30px rgba(0,0,0,0.6);
+}
+#drop-zone { border-radius: 12px; }
+#drop-zone.drop-ready { outline: 3px dashed rgba(255,217,138,0.55); outline-offset: -4px; }
+#drop-zone.drop-hot { outline: 3px solid #ffd94d; outline-offset: -4px; background: rgba(255,217,138,0.07); }
+/* リーチの発光（仕様3項） */
+.card.reach-glow {
+  box-shadow: 0 0 0 2px #ffd94d, 0 0 12px rgba(255,217,77,0.75);
+  animation: reachPulse 1.2s ease-in-out infinite;
+}
+@keyframes reachPulse {
+  50% { box-shadow: 0 0 0 2px #ffd94d, 0 0 20px rgba(255,217,77,0.95); }
+}
+.badge.reach { background: #b8860b; color: #fff8dc; }
+.pattern-row.reach-row {
+  background: rgba(255,217,77,0.08); border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(255,217,77,0.45);
+}
+/* 捨て札モードの対象手札（仕様4項） */
+.card.discard-target { outline: 2px dashed rgba(255,217,138,0.8); outline-offset: -2px; }
+.card.discard-target.selected { outline: 3px solid #ff9d45; }
+/* 選択中の明示（仕様2項） */
+.sel-label { flex-basis: 100%; color: #ffe9a8; font-weight: bold; }
+.discard-status { color: #ffd98a; }
+/* 宣言ボタンの発光パルス（仕様3項：宣言可能になった直後） */
+.declare-main.declare-pulse { animation: declarePulse 0.9s ease-in-out 3; }
+@keyframes declarePulse {
+  50% { box-shadow: 0 0 0 4px #ffd94d, 0 0 26px rgba(255,217,77,0.85); }
+}
+/* カットインバナー（仕様3項） */
+#cutin-banner {
+  position: fixed; inset: 0; z-index: 76; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+}
+#cutin-banner .cutin-text {
+  font-size: 34px; font-weight: bold; color: #ffe066; letter-spacing: 0.06em;
+  text-shadow: 0 2px 12px rgba(0,0,0,0.8), 0 0 24px rgba(255,180,0,0.6);
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(60,30,0,0.7) 25%, rgba(60,30,0,0.7) 75%, rgba(0,0,0,0));
+  padding: 14px 80px; opacity: 0;
+}
+#cutin-banner.show .cutin-text { animation: turnFlashZoom 1.05s ease both; }
+/* 効果演出（仕様3項）：カードの中央拡大＋効果文バナー */
+#effect-banner {
+  position: fixed; inset: 0; z-index: 77; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+}
+#effect-banner .effect-banner-card { width: 120px; box-shadow: 0 16px 40px rgba(0,0,0,0.65); }
+#effect-banner.show .effect-banner-card,
+#effect-banner.show .effect-banner-cap { animation: effectZoom 1s ease both; }
+@keyframes effectZoom {
+  0% { opacity: 0; transform: scale(0.6) translateY(16px); }
+  18% { opacity: 1; transform: scale(1.06); }
+  30% { transform: scale(1); }
+  80% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.02); }
+}
+.effect-banner-cap {
+  text-align: center; background: rgba(10,20,16,0.85);
+  border: 1px solid rgba(255,217,138,0.5); border-radius: 10px; padding: 8px 18px;
+}
+.effect-banner-sub { font-size: 11px; color: #9fc3dd; }
+.effect-banner-name { font-size: 18px; font-weight: bold; color: #ffe9a8; }
+.effect-banner-text { font-size: 14px; color: #f2f0e9; }
+/* 勝敗演出（仕様3項）：全画面オーバーレイ */
+#result-overlay {
+  position: fixed; inset: 0; z-index: 85; background: rgba(8,14,12,0.78);
+  display: flex; align-items: center; justify-content: center; padding: 18px;
+}
+.result-inner {
+  max-width: 520px; width: 100%; max-height: 92vh; max-height: 92svh; overflow-y: auto;
+  text-align: center; background: rgba(20,36,28,0.94);
+  border: 1px solid rgba(255,217,138,0.4); border-radius: 16px; padding: 22px 20px;
+}
+.result-title { font-size: 56px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.1; }
+.result-title.win { color: #ffd94d; text-shadow: 0 0 26px rgba(255,180,0,0.55), 0 3px 0 #8a6d1e; }
+.result-title.lose { color: #b9c6cf; text-shadow: 0 2px 8px rgba(0,0,0,0.7); }
+.result-title.draw { color: #f2f0e9; }
+#result-overlay.show .result-title { animation: resultPop 0.5s ease both; }
+@keyframes resultPop {
+  0% { opacity: 0; transform: scale(0.7); }
+  70% { transform: scale(1.08); }
+  100% { opacity: 1; transform: scale(1); }
+}
+.result-sub { font-size: 16px; font-weight: bold; margin: 4px 0 10px; }
+.result-sec { text-align: left; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 8px; margin-top: 10px; }
+.result-sec h4 { margin: 0 0 4px; color: #ffd98a; }
+.result-sec ul { margin: 4px 0; padding-left: 20px; }
+.result-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.result-actions button { min-height: 50px; font-size: 16px; }
+@media (prefers-reduced-motion: reduce) {
+  .card.reach-glow, .declare-main.declare-pulse { animation: none; }
+  #effect-banner.show .effect-banner-card,
+  #effect-banner.show .effect-banner-cap { animation-duration: 0.2s; }
+  #cutin-banner.show .cutin-text { animation-duration: 0.2s; }
 }
