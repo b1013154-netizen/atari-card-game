@@ -127,6 +127,99 @@
     return session.autoNotes;
   }
 
+  // ===== CPUターンの段階再生（UI再設計3 仕様3項） =====
+  // CPUターンを1手ずつ画面に見せるため、まず現在の状態の複製の上で
+  // takeTurn を丸ごと試行し（プレビュー）、成功したアクションごとに
+  // 「その直後の状態の複製」をステップとして記録する。画面側はステップを
+  // 順に session.state へ差し替えて描画し、最後の状態を本物として確定する。
+  // 複製はエンジンの巻き戻し用複製と同じ方針：deckData と ModeConfig は
+  // 共有の読み取り専用参照なので複製せず保持し、それ以外は深く複製する。
+  // 乱数状態（{s} のプレーンオブジェクト）も複製に含まれるため、プレビューと
+  // 確定後の続きは決定的に一致する。
+  function cloneUiState(state) {
+    var keepDeck = state.deckData;
+    var keepMode = state.config && state.config.modeConfig;
+    function cl(v) {
+      if (v === keepDeck || v === keepMode) return v;
+      if (Array.isArray(v)) return v.map(cl);
+      if (v && typeof v === 'object') {
+        var o = {};
+        Object.keys(v).forEach(function (k) { o[k] = cl(v[k]); });
+        return o;
+      }
+      return v;
+    }
+    return cl(state);
+  }
+
+  // プレビュー実行。戻り値：
+  //   { steps: [{ action:{type,...}, state, notes:[...] }], finalState }
+  // steps は「ドロー／スペシャル／宣言／カード効果／ターン終了」の
+  // 成功したアクション単位。notes はそのアクション中に自動応答した
+  // プレイヤー側質問の記録（従来の autoNotes と同じ形式）。
+  // 失敗時は null（呼び出し側は従来の一括実行にフォールバックする）。
+  function beginCpuTurnPlayback(session) {
+    var preview = cloneUiState(session.state);
+    var decideForPreview = CPU.makeDecide(preview, session.levels);
+    var steps = [];
+    var pendingNotes = [];
+    var decide = function (player, query) {
+      var ans = decideForPreview(player, query);
+      if (player === session.human) {
+        pendingNotes.push({ kind: query.kind, query: query, answer: ans });
+      }
+      return ans;
+    };
+    var origApply = G.applyAction;
+    var recording = true;
+    G.applyAction = function (st, action, dc) {
+      var result;
+      try {
+        result = origApply.call(G, st, action, dc);
+      } catch (e) {
+        // 失敗したアクションは巻き戻されるため、その最中の自動応答も
+        // 記録しない（takeTurn 側で握られる想定内違反を含む）
+        pendingNotes = [];
+        throw e;
+      }
+      if (recording && st === preview) {
+        steps.push({
+          action: {
+            type: action.type,
+            cardId: action.cardId != null ? action.cardId : null,
+            specialId: action.specialId != null ? action.specialId : null,
+            patternId: action.patternId != null ? action.patternId : null,
+            choice: action.choice || null
+          },
+          state: cloneUiState(preview),
+          notes: pendingNotes
+        });
+        pendingNotes = [];
+      }
+      return result;
+    };
+    try {
+      CPU.takeTurn(preview, session.levels, decide);
+    } catch (e) {
+      G.applyAction = origApply;
+      return null;
+    }
+    recording = false;
+    G.applyAction = origApply;
+    return { steps: steps, finalState: preview };
+  }
+
+  // ステップの状態をセッションへ差し替える。最終状態の確定時は、
+  // 状態オブジェクトを掴んだままの cpuDecide を新しい状態で作り直す
+  // （セッション生成時の cpuDecide は旧状態への参照のため）。
+  function commitCpuStep(session, playback, index) {
+    var isLast = index >= playback.steps.length - 1;
+    session.state = isLast ? playback.finalState : playback.steps[index].state;
+    if (isLast) {
+      session.cpuDecide = CPU.makeDecide(session.state, session.levels);
+    }
+  }
+
   // ===== 画面表示・操作のための参照ヘルパー =====
 
   // このターンのドロー枚数（最低1枚。エンジンの draw と同じ計算）
@@ -143,11 +236,17 @@
       drawCountFor(state, p) >= 2;
   }
 
-  // ターン終了に必要な破棄枚数（手札上限超過分＋追加整理分）
+  // ターン終了に必要な破棄枚数（手札上限超過分＋追加整理分）。
+  // 上限はモード別（シンプル16／上級14。エンジンの handLimit が正）。
   function requiredDiscards(state, p) {
     var pl = state.players[p];
     var extra = state.turnState ? state.turnState.cleanupExtra : 0;
-    return Math.max(0, pl.hand.length - G.HAND_LIMIT) + extra;
+    return Math.max(0, pl.hand.length - G.handLimit(state)) + extra;
+  }
+
+  // そのマッチの手札上限（表示用）
+  function handLimit(state) {
+    return G.handLimit(state);
   }
 
   // 効果系アクションの枠が残っているか（checkEffectFrame と同じ判定の参照版）
@@ -218,9 +317,12 @@
     stepAction: stepAction,
     answerAction: answerAction,
     runCpuTurn: runCpuTurn,
+    beginCpuTurnPlayback: beginCpuTurnPlayback,
+    commitCpuStep: commitCpuStep,
     drawCountFor: drawCountFor,
     canChoiceDraw: canChoiceDraw,
     requiredDiscards: requiredDiscards,
+    handLimit: handLimit,
     effectFrameAvailable: effectFrameAvailable,
     cardEffectUsable: cardEffectUsable,
     specialUsableForDisplay: specialUsableForDisplay,

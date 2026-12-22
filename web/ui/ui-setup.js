@@ -1,4 +1,4 @@
-// あがりカードゲーム 画面（DOM担当）：開始フロー・スペシャル自選・設定画面・初期化（起動処理）。
+// アワセリア 画面（DOM担当）：開始フロー・スペシャル自選・設定画面・初期化（起動処理）。
 // 共有状態と共有関数は ui-common.js が作る window.AgariView 経由で受け渡す。
 // 読み込み順：ui-common.js → ui-battle.js → ui-setup.js
 (function () {
@@ -150,6 +150,12 @@
       b.type = 'button';
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', d.id === V.selectedDeck ? 'true' : 'false');
+      // 「絵のある箱」サムネイル（P4）：各デッキのリーダー絵、ランダムはカード裏面
+      var art = h('span', 'dc-art');
+      var artSrc = d.id === 'random' ? 'art/card-back.webp' :
+        (window.AgariLeaderArt || {})[d.id];
+      if (artSrc) art.style.backgroundImage = "url('" + artSrc + "')";
+      b.appendChild(art);
       b.appendChild(h('span', 'dc-name', d.name));
       var meta = '';
       if (d.id !== 'random' && window.Agari.decks[d.id]) {
@@ -202,6 +208,8 @@
       showScreen('screen-home');
     });
     el('home-battle').addEventListener('click', function () { showScreen('screen-setup'); });
+    // デッキ石板も対戦設定へ（デッキ選択は対戦設定の先頭にある）
+    el('home-deck').addEventListener('click', function () { showScreen('screen-setup'); });
     el('home-howto').addEventListener('click', function () { showScreen('screen-howto'); });
     el('home-settings').addEventListener('click', function () { showScreen('screen-settings'); });
     el('howto-back').addEventListener('click', function () { showScreen('screen-home'); });

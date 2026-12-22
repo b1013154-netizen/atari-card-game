@@ -2,22 +2,24 @@
 /* ===== 対戦画面レイアウト（広い画面：2カラム） ===== */
 .game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start; }
 .game-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-/* 全面プレイマット（第2次仕様 S-03）：対戦画面全体がフェルトのテーブルで、
-   ゾーンの箱は置かず、要素がマットの上に浮く。緑フェルト＋周辺減光＋
-   かすかな織り目で「AIっぽいフラットな箱並び」を避ける。 */
+/* 全面プレイマット（第2次仕様 S-03 → P4で素材だけ差し替え）：対戦画面全体が
+   魔法の決闘盤（濃紺の石盤＋紫〜シアンの魔法光）で、ゾーンの箱は置かず、
+   要素が盤の上に浮く。石の織り目＋周辺減光は従来手法を踏襲。
+   レイアウト・寸法（padding・border-radius 等）は一切変えていない。 */
 .game-main {
   position: relative;
   background:
-    radial-gradient(130% 100% at 50% 0%, rgba(255,255,255,0.07), rgba(255,255,255,0) 55%),
+    radial-gradient(130% 100% at 50% 0%, rgba(255,255,255,0.06), rgba(255,255,255,0) 55%),
     repeating-linear-gradient(0deg, rgba(255,255,255,0.014) 0 2px, rgba(0,0,0,0.014) 2px 4px),
-    radial-gradient(120% 95% at 50% 38%, #1e6b45 0%, #175434 52%, #0e3a24 100%);
+    radial-gradient(85% 55% at 50% 42%, rgba(122,82,255,0.16), rgba(64,120,255,0.06) 55%, rgba(0,0,0,0) 78%),
+    radial-gradient(120% 95% at 50% 38%, #262a52 0%, #191c3a 52%, #0e1026 100%);
   border-radius: 14px;
   box-shadow: inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 6px rgba(0,0,0,0.5);
   padding: 10px 12px;
 }
 .status-bar { display: flex; gap: 8px; align-items: stretch; }
 .match-bar {
-  flex: 1; background: rgba(7, 26, 17, 0.55); border: 1px solid rgba(255,217,138,0.18);
+  flex: 1; background: rgba(8, 10, 26, 0.55); border: 1px solid rgba(255,217,138,0.18);
   border-radius: 8px; padding: 8px 12px; font-size: 14px;
   display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; min-width: 0;
 }
@@ -105,8 +107,13 @@
 }
 .set-label { font-size: 11px; color: #ffe9a8; margin-left: 5px; white-space: nowrap; }
 
-/* 中央フィールド */
-.center-zone { display: flex; flex-direction: column; gap: 10px; }
+/* 中央フィールド：P4で魔法陣の円を背景に敷く（background のみ追加。
+   レイアウト・寸法には影響しない。〜980px では components.css の
+   overflow: hidden で自然に切り取られる） */
+.center-zone {
+  display: flex; flex-direction: column; gap: 10px;
+  background: url('../art/magic-circle.svg') center / auto 96% no-repeat;
+}
 .turn-banner {
   font-size: 15px; font-weight: bold; text-align: center; border-radius: 6px; padding: 6px 10px;
   background: #1b2831; color: #cfd9df;

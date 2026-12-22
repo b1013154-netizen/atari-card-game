@@ -1,4 +1,4 @@
-// あがりカードゲーム 画面（DOM担当）：対戦画面の描画・進捗・アクションとモーダル・結果表示。
+// アワセリア 画面（DOM担当）：対戦画面の描画・進捗・アクションとモーダル・結果表示。
 // 共有状態と共有関数は ui-common.js が作る window.AgariView 経由で受け渡す。
 // 読み込み順：ui-common.js → ui-battle.js → ui-setup.js
 (function () {

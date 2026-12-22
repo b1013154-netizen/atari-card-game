@@ -1,51 +1,128 @@
 /* css/settings.css ― 設定画面まわり（デッキ選択・モード・セグメント・スイッチ・CTA、スペシャル自選画面）。 */
-/* ===== タイトル／ホーム／メニュー（UI再設計3 仕様1項） ===== */
+/* ===== タイトル／ホーム／メニュー（UI再設計3 仕様1項＋P4 アートディレクション） =====
+   世界観は「魔法の決闘盤」：濃紺の石盤、紫〜シアンの魔法光、金装飾。
+   タイトルロゴは画像ロゴ（web/art/logo-awaseria.webp、背景込みの絵）を
+   本採用とし、画面背景の濃紺トーン＋放射マスクのフェザーで馴染ませる。
+   城絵（title.webp）は仮置きだったため使わない。 */
 .title-screen {
   position: relative; height: 100vh; height: 100dvh; height: 100svh;
-  padding: 0; overflow: hidden; cursor: pointer; background: #101c2c;
+  padding: 0; overflow: hidden; cursor: pointer;
+  background:
+    radial-gradient(2px 2px at 16% 20%, rgba(255,255,255,0.55), rgba(255,255,255,0) 60%),
+    radial-gradient(2px 2px at 82% 14%, rgba(255,255,255,0.45), rgba(255,255,255,0) 60%),
+    radial-gradient(1.5px 1.5px at 64% 30%, rgba(255,255,255,0.4), rgba(255,255,255,0) 60%),
+    radial-gradient(1.5px 1.5px at 30% 58%, rgba(210,190,255,0.4), rgba(210,190,255,0) 60%),
+    radial-gradient(2px 2px at 88% 52%, rgba(170,220,255,0.4), rgba(170,220,255,0) 60%),
+    radial-gradient(90% 55% at 50% 30%, rgba(110,70,220,0.26), rgba(110,70,220,0) 70%),
+    radial-gradient(70% 40% at 78% 70%, rgba(50,140,255,0.13), rgba(50,140,255,0) 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0 2px, rgba(0,0,0,0.012) 2px 4px),
+    linear-gradient(180deg, #0a0f22 0%, #070c1a 55%, #05081a 100%);
 }
-.title-art {
-  position: absolute; inset: 0;
-  background: url('../art/title.webp') center 30% / cover no-repeat;
+/* 下部の決闘盤ディスク（石盤＋魔法陣）。::after は周辺減光 */
+.title-art { position: absolute; inset: 0; pointer-events: none; }
+.title-art::before {
+  content: ""; position: absolute; left: 50%; bottom: -17%;
+  width: 155%; max-width: 920px; aspect-ratio: 2.4 / 1;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background:
+    url('../art/magic-circle.svg') center 40% / 58% auto no-repeat,
+    radial-gradient(ellipse at 50% 42%, rgba(140,100,255,0.20), rgba(140,100,255,0) 62%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    radial-gradient(ellipse at 50% 40%, #2a2c52 0%, #1b1e3e 55%, #10122a 100%);
+  box-shadow:
+    inset 0 0 0 2px rgba(201,162,39,0.35),
+    inset 0 0 44px rgba(0,0,0,0.6),
+    inset 0 10px 30px rgba(160,120,255,0.12),
+    0 -18px 60px rgba(90,60,220,0.18);
 }
 .title-art::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(180deg, rgba(8,10,24,0.35), rgba(8,10,24,0) 30%, rgba(8,10,24,0) 55%, rgba(8,10,24,0.55));
+  background: radial-gradient(120% 90% at 50% 42%, rgba(0,0,0,0) 55%, rgba(3,5,14,0.55) 100%);
 }
-.title-logo { position: absolute; top: 9%; left: 0; right: 0; text-align: center; }
-.title-logo-main {
-  font-size: 54px; font-weight: 900; color: #ffd94d;
-  -webkit-text-stroke: 2px #7a4d12;
-  text-shadow: 0 3px 0 #7a4d12, 0 6px 18px rgba(0,0,0,0.65);
-  letter-spacing: 0.04em;
+/* 浮遊するカード裏面（決闘盤の上に漂う） */
+.title-card {
+  position: absolute; width: 54px; height: 76px; border-radius: 6px;
+  background: url('../art/card-back.webp') center / cover no-repeat;
+  border: 1px solid rgba(201,162,39,0.5);
+  box-shadow: 0 10px 24px rgba(0,0,0,0.55), 0 0 18px rgba(120,90,255,0.25);
+}
+.tc-1 { left: 8%; top: 49%; transform: rotate(-13deg); animation: titleFloat 6s ease-in-out infinite alternate; }
+.tc-2 { right: 9%; top: 44%; width: 62px; height: 87px; transform: rotate(11deg); animation: titleFloat 7s ease-in-out infinite alternate-reverse; }
+.tc-3 { right: 19%; top: 63%; width: 44px; height: 62px; transform: rotate(20deg); opacity: 0.85; animation: titleFloat 5.2s ease-in-out infinite alternate; }
+@keyframes titleFloat { from { margin-top: 0; } to { margin-top: -10px; } }
+.title-logo { position: absolute; top: 6%; left: 0; right: 0; z-index: 2; text-align: center; padding: 0 10px; }
+.title-logo-img {
+  display: block; width: min(94vw, 580px); height: auto; margin: 0 auto;
+  /* 画像の背景（濃紺の石盤）を画面背景へ溶かすフェザー */
+  -webkit-mask-image: radial-gradient(118% 112% at 50% 46%, #000 76%, rgba(0,0,0,0) 99%);
+  mask-image: radial-gradient(118% 112% at 50% 46%, #000 76%, rgba(0,0,0,0) 99%);
 }
 .title-logo-sub {
-  font-size: 30px; font-weight: 900; color: #fff; margin-top: 2px;
-  -webkit-text-stroke: 1.5px #274b63;
-  text-shadow: 0 2px 0 #274b63, 0 5px 14px rgba(0,0,0,0.6);
-  letter-spacing: 0.35em;
+  margin-top: 12px; font-size: 17px; letter-spacing: 0.14em; color: #e8e2ff;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  text-shadow: 0 0 12px rgba(140,110,255,0.65), 0 2px 6px rgba(0,0,0,0.8);
 }
 .title-start {
-  position: absolute; bottom: calc(9% + env(safe-area-inset-bottom)); left: 0; right: 0;
-  text-align: center; font-size: 19px; font-weight: bold; color: #fff;
+  position: absolute; bottom: calc(9% + env(safe-area-inset-bottom)); left: 0; right: 0; z-index: 2;
+  text-align: center; font-size: 19px; font-weight: bold; color: #fff; letter-spacing: 0.12em;
   text-shadow: 0 2px 10px rgba(0,0,0,0.8);
   animation: titleStartPulse 1.6s ease-in-out infinite;
 }
 @keyframes titleStartPulse { 50% { opacity: 0.45; } }
-.home-screen { position: relative; min-height: 100vh; min-height: 100svh; padding: 0; overflow: hidden; }
-.home-art {
-  position: absolute; inset: 0;
-  background: url('../art/title.webp') center 25% / cover no-repeat; opacity: 0.38;
+.home-screen {
+  position: relative; min-height: 100vh; min-height: 100svh; padding: 0; overflow: hidden;
+  background:
+    radial-gradient(80% 50% at 50% 26%, rgba(110,70,220,0.20), rgba(110,70,220,0) 70%),
+    radial-gradient(60% 36% at 82% 74%, rgba(50,140,255,0.10), rgba(50,140,255,0) 70%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.012) 0 2px, rgba(0,0,0,0.012) 2px 4px),
+    linear-gradient(180deg, #0a0f22 0%, #070c1a 60%, #05081a 100%);
 }
 .home-inner {
   position: relative; min-height: 100vh; min-height: 100svh;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 22px; padding: 24px;
+  gap: 16px; padding: 24px;
 }
-.home-logo {
-  font-size: 26px; font-weight: 900; color: #ffd94d;
-  text-shadow: 0 2px 0 #7a4d12, 0 4px 14px rgba(0,0,0,0.7);
+.home-logo { text-align: center; }
+.home-logo-main {
+  display: block; font-size: 30px; letter-spacing: 0.08em;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffd94d 40%, #f0a832 65%, #ffe9a8 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 2px 0 rgba(90,50,5,0.85)) drop-shadow(0 4px 12px rgba(0,0,0,0.6));
 }
+@supports not ((background-clip: text) or (-webkit-background-clip: text)) {
+  .home-logo-main { color: #ffd94d; }
+}
+.home-logo-sub { display: block; margin-top: 3px; font-size: 11px; letter-spacing: 0.18em; color: #b9c2e8; }
+/* 主役の女の子：背後に魔法陣の光を回す */
+.home-hero { position: relative; display: flex; justify-content: center; }
+.home-hero::before {
+  content: ""; position: absolute; left: 50%; top: 46%;
+  width: min(78vw, 330px); aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  background: url('../art/magic-circle.svg') center / contain no-repeat;
+  opacity: 0.55; animation: circleSpin 70s linear infinite;
+  pointer-events: none;
+}
+@keyframes circleSpin { to { transform: translate(-50%, -50%) rotate(360deg); } }
+.home-girl {
+  position: relative; display: block; width: auto; height: min(40svh, 380px);
+  filter: drop-shadow(0 12px 26px rgba(0,0,0,0.55));
+}
+/* ホームの石板メニュー（デッキは対戦設定へ。スキン・図鑑は準備中の無効石板） */
+.home-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; width: min(430px, 92vw); }
+.home-slab {
+  min-height: 62px; padding: 8px 6px; border-radius: 10px;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+}
+.home-slab .slab-name { font-size: 16px; }
+.home-slab .slab-sub {
+  font-size: 10px; letter-spacing: 0.22em; color: #b9c6cf;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
+.home-slab.soon { opacity: 0.6; filter: saturate(0.35); cursor: not-allowed; }
+.home-slab.soon .slab-sub { color: #ffd98a; letter-spacing: 0.3em; }
 .home-battle-btn {
   width: min(320px, 84vw); height: 68px; font-size: 24px; font-weight: bold;
   border-radius: 14px;
@@ -71,6 +148,8 @@
 .menu-back-btn { margin-top: 10px; width: 100%; min-height: 44px; }
 @media (prefers-reduced-motion: reduce) {
   .title-start { animation: none; }
+  .title-card { animation: none; }
+  .home-hero::before { animation: none; }
 }
 
 /* ===== 設定画面 ===== */
@@ -106,6 +185,16 @@
     linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0) 42%),
     repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
     linear-gradient(180deg, #49637e 0%, #334a63 55%, #2a3d52 100%);
+}
+/* デッキの「箱」サムネイル：各デッキのリーダー絵（ランダムはカード裏面）。
+   カードの幅（132px）・border・padding は従来のまま。サムネイル分の高さだけ
+   増えるが、対戦設定はスクロール画面で寸法予算の対象外（対戦画面は不変） */
+.deck-card .dc-art {
+  display: block; height: 58px; border-radius: 6px; margin-bottom: 2px;
+  background-color: #1d2f3f; background-size: cover; background-position: center 22%;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,233,168,0.25),
+    inset 0 -14px 18px rgba(0,0,0,0.35);
 }
 .deck-card .dc-name { font-weight: bold; font-size: 14px; }
 .deck-card .dc-meta {

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>あがりカードゲーム</title>
+<title>アワセリア 〜そろえて上がるカード決闘〜</title>
 <!-- ボタンラベル用フォント（Reggae One、SIL OFL）。本文・カード文には使わない -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -15,25 +15,34 @@
 </head>
 <body data-screen="screen-title">
 <header class="app-header">
-  <h1>あがりカードゲーム</h1>
+  <h1>アワセリア</h1>
   <p class="tagline">パターンを3つ完成させて上がろう。数ラウンドの合計点で勝敗が決まります。</p>
 </header>
 
-<!-- ===== タイトル画面（UI再設計3 仕様1項） ===== -->
+<!-- ===== タイトル画面（UI再設計3 仕様1項／P4：魔法の決闘盤の世界観） ===== -->
 <section id="screen-title" class="screen title-screen">
-  <div class="title-art" aria-hidden="true"></div>
+  <div class="title-art" aria-hidden="true">
+    <span class="title-card tc-1"></span>
+    <span class="title-card tc-2"></span>
+    <span class="title-card tc-3"></span>
+  </div>
   <div class="title-logo">
-    <div class="title-logo-main">あがり！</div>
-    <div class="title-logo-sub">カードバトル</div>
+    <img class="title-logo-img" src="art/logo-awaseria.webp" alt="アワセリア">
+    <div class="title-logo-sub">〜そろえて上がるカード決闘〜</div>
   </div>
   <div class="title-start">タップしてスタート</div>
 </section>
 
-<!-- ===== ホーム画面（UI再設計3 仕様1項） ===== -->
+<!-- ===== ホーム画面（UI再設計3 仕様1項／P4：拠点＋主役の女の子） ===== -->
 <section id="screen-home" class="screen home-screen" hidden>
-  <div class="home-art" aria-hidden="true"></div>
   <div class="home-inner">
-    <div class="home-logo">あがり！カードバトル</div>
+    <div class="home-logo"><span class="home-logo-main">アワセリア</span><span class="home-logo-sub">〜そろえて上がるカード決闘〜</span></div>
+    <div class="home-hero"><img class="home-girl" src="art/home-girl.webp" alt="魔法使いの女の子"></div>
+    <div class="home-menu">
+      <button id="home-deck" type="button" class="home-slab"><span class="slab-name">デッキ</span><span class="slab-sub">DECK</span></button>
+      <button type="button" class="home-slab soon" disabled><span class="slab-name">スキン</span><span class="slab-sub">準備中</span></button>
+      <button type="button" class="home-slab soon" disabled><span class="slab-name">図鑑</span><span class="slab-sub">準備中</span></button>
+    </div>
     <button id="home-battle" type="button" class="primary big home-battle-btn">対戦</button>
     <div class="home-links">
       <button id="home-howto" type="button">遊び方</button>

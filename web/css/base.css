@@ -1,7 +1,7 @@
 /* css/base.css ― 土台：リセット、body、ヘッダー、共通ボタンの基礎。
    読み込み順 base → settings → battle → components は元の style.css の
    カスケード順そのもので、4ファイルの連結が元の並びと一致する。 */
-/* あがりカードゲーム 画面スタイル
+/* アワセリア 画面スタイル
    リデザイン（ui-redesign-spec.md）：iPhone縦画面ファースト。
    ゾーン順＝ステータスバー／相手／中央／進捗サマリ帯／スペシャル棚／手札／アクションドック。
    色の役割：金縁＋濃い石地＝今押せる主要アクション、緑＝上がり・完成、金＝数字。
@@ -13,7 +13,7 @@ html { -webkit-text-size-adjust: 100%; }
 body {
   margin: 0;
   font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-  background: #152a20;
+  background: #070c1a;
   color: #f2f0e9;
   font-size: 14px;
 }
