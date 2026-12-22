@@ -372,7 +372,10 @@ async function answerModal(w) {
     check(overlayShown, '結果: ラウンド/マッチ終了で結果オーバーレイが出る');
     if (overlayShown) {
       var title6 = d6.getElementById('result-title').textContent;
-      check(/WIN|LOSE|流れ|DRAW/.test(title6), '結果: 大きな結果文字が出る, got ' + title6);
+      // UI3-M06対応：ラウンド終了の大タイトルは「上がり！」系になり、
+      // WIN/LOSE/DRAW はマッチ終了時のみ。最初に出るオーバーレイは
+      // ラウンド結果なので、両方を受理する
+      check(/上がり|流れ|WIN|LOSE|DRAW/.test(title6), '結果: 大きな結果文字が出る, got ' + title6);
       var menuBtn = btnByText(d6.getElementById('result-actions'), 'メニューへ');
       var nextBtn = btnByText(d6.getElementById('result-actions'), '次のラウンドへ');
       check(!!(menuBtn || nextBtn), '結果: 次の行動ボタンがある');

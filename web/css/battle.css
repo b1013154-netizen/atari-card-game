@@ -433,6 +433,23 @@
 .end-turn-btn[data-mode="ready"]:not(:disabled) {
   box-shadow: 0 0 0 2px rgba(87,184,124,0.5), 0 0 16px rgba(87,184,124,0.55), 0 4px 14px rgba(0,0,0,0.5);
 }
+/* ラベルは意図した2行表示にする（UI3-H01：「ターン／終了」
+   「相手の／ターン」。内容幅54pxに1行では収まらず意図せぬ折り返しに
+   なっていたため、行ごとに span を分け、行として組む）。
+   textContent は行 span の連結になるため、従来の文字列とも一致する */
+.et-label { display: block; }
+.et-line { display: block; }
+/* PC幅（981px〜）では中央ゾーンを終了ボタンの包含ブロックにし、
+   ボタンを「中央フィールドの右端・縦中央」に固定する（UI3-H01）。
+   従来は .game-main 全体の50%に置かれ、カラム高720〜840pxでは
+   プレイヤー側リーダー帯（並び替えボタンの行）に落ちて重なっていた。
+   〜980px では .center-zone は static のまま（このルールは適用され
+   ない）で、ボタンは従来どおり .game-main を基準に浮く。絶対配置の
+   子は包含ブロックでない祖先の overflow では切り取られないため、
+   .center-zone の overflow: hidden（〜980px）にも影響されない */
+@media (min-width: 981px) {
+  .center-zone { position: relative; }
+}
 /* ドラッグ（仕様2項） */
 .card.draggable { touch-action: none; cursor: grab; }
 .drag-ghost {

@@ -494,47 +494,98 @@
     });
   }
 
-  // 場へドロップしたカードの文脈に合った行動（UI再設計3 仕様2項）：
-  // 宣言に使えるカードなら宣言フロー（最も高得点の候補）、効果モード中
-  // なら効果の確定、それ以外で効果に使えるカードなら効果使用。
-  // どれにも当たらないカードは理由を出して手札に戻す。
+  // 場へドロップしたカードの行動（UI再設計3 仕様2項＋UI3-H02で
+  // タップ経路と統一）。ドロップで選べる行動をまず列挙し、
+  // 「どの行動をするか」の選択は確認省略の設定でも省略しない：
+  // - 行動が複数ある（宣言候補が複数／宣言と効果の両方が可能）
+  //   → 選択シートで候補を列挙し、プレイヤーに選ばせる
+  // - 行動が1つだけ
+  //   → 確認省略ONなら即実行、OFFなら選択シートで行動内容を示して
+  //     確定させる（タップ経路の確定手順に相当）
+  // - 行動が無い → 理由を出して手札に戻す
+  // 効果モード中のドロップは、そのカードの効果使用だけが行動になる
+  // （タップ経路でモード中にタップするのと同じ扱い）。
   function dropCardToField(id) {
     var st = V.session.state;
     if (V.busy || st.current !== 0 || st.phase !== 'action') return;
     var name = st.cards[id];
+    if (V.pickMode === 'discard') return; // 捨て札モードではドラッグ自体が付かない（保険）
+    var actions = [];
     if (V.pickMode === 'effect') {
-      if (UI.cardEffectUsable(st, 0, id)) {
-        V.pickMode = null;
-        V.effectPickId = null;
-        V.effectDenyId = null;
-        V.inspectId = null;
-        runAction({ type: 'cardEffect', cardId: id });
-      } else {
+      if (!UI.cardEffectUsable(st, 0, id)) {
+        // 使えないカード：消費はせず、理由をドックに表示する（UI-H01）
         V.effectPickId = null;
         V.effectDenyId = id;
         showCardDetail(name, { owner: 0, instanceId: id, silent: true });
         render();
+        return;
       }
+      actions.push({ kind: 'effect' });
+    } else {
+      G.listLegalDeclarations(st, 0).filter(function (c) {
+        return c.cardIds.indexOf(id) >= 0;
+      }).forEach(function (c) { actions.push({ kind: 'declare', candidate: c }); });
+      if (UI.cardEffectUsable(st, 0, id)) actions.push({ kind: 'effect' });
+    }
+    if (!actions.length) {
+      V.noticeText = name + ' は今は場に出せません（' + effectDenyReason(st, id) + '）';
+      V.inspectId = id;
+      showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+      render();
       return;
     }
-    var candidates = G.listLegalDeclarations(st, 0).filter(function (c) {
-      return c.cardIds.indexOf(id) >= 0;
-    });
-    if (candidates.length) {
-      candidates.sort(function (a, b) { return b.score - a.score; });
-      var c = candidates[0];
+    if (actions.length === 1 && V.settings.skipConfirm) {
+      executeDropAction(id, actions[0]);
+      return;
+    }
+    showDropChoice(id, actions);
+  }
+
+  // ドロップで確定した行動の実行（宣言／効果で、タップ経路の
+  // runAction 呼び出しと揃える）
+  function executeDropAction(id, action) {
+    if (action.kind === 'declare') {
       V.inspectId = null;
-      runAction({ type: 'declare', patternId: c.patternId, cardIds: c.cardIds });
-      return;
-    }
-    if (UI.cardEffectUsable(st, 0, id)) {
+      runAction({
+        type: 'declare', patternId: action.candidate.patternId,
+        cardIds: action.candidate.cardIds
+      });
+    } else {
+      V.pickMode = null;
+      V.effectPickId = null;
+      V.effectDenyId = null;
+      V.inspectId = null;
       runAction({ type: 'cardEffect', cardId: id });
-      return;
     }
-    V.noticeText = name + ' は今は場に出せません（' + effectDenyReason(st, id) + '）';
-    V.inspectId = id;
-    showCardDetail(name, { owner: 0, instanceId: id, silent: true });
-    render();
+  }
+
+  // ドロップしたカードの選択肢提示（UI3-H02）：タップ経路と同じ
+  // 「候補そのものを選ぶ」行為を、モーダル（〜980px ではボトム
+  // シート）で出す。キャンセルするとカードは手札に戻る（何も起きない）
+  function showDropChoice(id, actions) {
+    var st = V.session.state;
+    var name = st.cards[id];
+    openModal(name + ' をどう使いますか？');
+    var row = h('div', 'row');
+    actions.forEach(function (a) {
+      var label;
+      if (a.kind === 'declare') {
+        var c = a.candidate;
+        var pat = st.deckData.patterns.filter(function (x) { return x.id === c.patternId; })[0];
+        label = '完成宣言：' + (pat ? pat.name : c.patternId) + '（' + c.score + '点）' +
+          (c.usesJoker ? '［ジョーカー使用］' : '') + (c.usesWild ? '［粘土使用］' : '');
+      } else {
+        label = 'カード効果を使う：' + describeEffect(G.cardEffectFor(st, name));
+      }
+      var b = h('button', '', label);
+      b.addEventListener('click', function () {
+        closeModal();
+        executeDropAction(id, a);
+      });
+      row.appendChild(b);
+    });
+    el('modal-body').appendChild(row);
+    modalButton('手札に戻す', false, function () { closeModal(); render(); });
   }
 
   // 効果モードで使えないカードの理由（UI-H01）。最終判定はエンジン側で、
@@ -748,28 +799,32 @@
       return;
     }
     btn.hidden = false;
-    var text = 'ターン終了';
+    // ラベルは行の配列で持ち、意図した2行表示にする（UI3-H01）。
+    // 行 span の連結が textContent になるため、表示文字列自体は
+    // 「ターン終了」「相手のターン」のまま変わらない
+    var lines = ['ターン', '終了'];
     var enabled = false;
     var mode = '';
     if (st.current === 1) {
-      text = '相手のターン';
+      lines = ['相手の', 'ターン'];
       mode = 'cpu';
     } else if (st.phase === 'draw') {
-      text = 'ターン終了';
       mode = 'wait';
     } else if (V.pickMode === 'discard') {
       var required = UI.requiredDiscards(st, 0);
       var chosen = Object.keys(V.discardSelection).length;
-      if (required > chosen) { text = 'あと' + (required - chosen) + '枚'; mode = 'need'; }
-      else { text = '確定'; enabled = true; mode = 'ready'; }
+      if (required > chosen) { lines = ['あと' + (required - chosen) + '枚']; mode = 'need'; }
+      else { lines = ['確定']; enabled = true; mode = 'ready'; }
     } else if (V.pickMode === 'effect') {
-      text = 'ターン終了';
       mode = 'wait';
     } else if (!V.busy && !V.currentRunner) {
       enabled = true;
       mode = 'ready';
     }
-    if (label) label.textContent = text;
+    if (label) {
+      clear(label);
+      lines.forEach(function (t) { label.appendChild(h('span', 'et-line', t)); });
+    }
     btn.disabled = !enabled;
     btn.setAttribute('data-mode', mode);
   }
@@ -1140,13 +1195,43 @@
   }
   function snapshotState(st) {
     if (!st) return null;
+    // 自分の手札カードの実矩形も控える（UI3-H03）：行動後の再描画では
+    // 発生源のカード要素が失われるため、捨て札・完成宣言のゴーストは
+    // このスナップショット時点の矩形から飛ばす
+    var handRects = {};
+    var handNode = el('my-hand');
+    if (handNode) {
+      handNode.querySelectorAll('[data-iid]').forEach(function (n) {
+        var r = rectOf(n);
+        if (r) handRects[n.getAttribute('data-iid')] = r;
+      });
+    }
     return {
       myHand: st.players[0].hand.slice(),
+      myHandRects: handRects,
       oppHand: st.players[1].hand.length,
       discardTop: st.discardPile.length ? st.discardPile[st.discardPile.length - 1] : null,
       myCompleted: st.players[0].completed.map(function (r) { return r.patternId; }),
       oppCompleted: st.players[1].completed.map(function (r) { return r.patternId; }),
       oppSpecialsUsed: st.players[1].specials.filter(function (s) { return s.used; }).length
+    };
+  }
+  // ゴーストの開始矩形（UI3-H03）：自分のカードは行動前スナップ
+  // ショットの実矩形を使う。相手のカード（裏向きで実矩形が無い）と、
+  // 矩形が取れなかった自分のカードは、そのプレイヤーの手札ゾーンの
+  // 位置にカード実寸（山札の表示寸法。取れなければ 66×92）の矩形を
+  // 置く。ラック全体の矩形は使わない（横長の帯が飛ぶ問題の修正）
+  function ghostFromRect(before, cardId, owner) {
+    if (owner === 0 && before.myHandRects && before.myHandRects[cardId]) {
+      return before.myHandRects[cardId];
+    }
+    var zone = rectOf(el(owner === 0 ? 'my-hand' : 'opp-hand'));
+    if (!zone) return null;
+    var size = rectOf(el('deck-visual')) || { width: 66, height: 92 };
+    return {
+      left: zone.left,
+      top: zone.top + Math.max(0, (zone.height - size.height) / 2),
+      width: size.width, height: size.height
     };
   }
   function rectOf(node) {
@@ -1305,14 +1390,19 @@
         jobs.push({ from: deckRect, to: oppRect, face: null });
       }
     }
-    // 捨て札の一番上の変化（ドローで拾った変化は除く）
+    // 捨て札の一番上の変化（ドローで拾った変化は除く）。
+    // 開始矩形は捨てられた実カードの矩形（UI3-H03）：自分の手札に
+    // あったカードはスナップショットの実矩形、相手のカードや矩形が
+    // 取れない場合は相手／自分のゾーン位置のカード実寸にする
     if (after.discardTop && after.discardTop !== before.discardTop &&
         !(hint && hint.type === 'draw')) {
-      var fromZone = hint && hint.actor === 'cpu'
-        ? rectOf(el('opp-hand')) : rectOf(el('my-hand'));
+      var wasMine = before.myHand.indexOf(after.discardTop) >= 0;
+      var fromOwner = wasMine ? 0 :
+        (hint && hint.actor === 'cpu' ? 1 : 0);
       var dtCard = el('discard-top').querySelector('.card');
       jobs.push({
-        from: fromZone, to: discardRect, face: st.cards[after.discardTop],
+        from: ghostFromRect(before, after.discardTop, fromOwner),
+        to: discardRect, face: st.cards[after.discardTop],
         hideKey: 'discard:' + after.discardTop, hideEl: dtCard
       });
     }
@@ -1329,7 +1419,6 @@
         if (!rec) return;
         var stripNode = el(owner === 0 ? 'my-completed' : 'opp-completed');
         var to = rectOf(stripNode);
-        var from = rectOf(el(owner === 0 ? 'my-hand' : 'opp-hand'));
         // 着地点のミニ（組は completed の並び順で描かれる）
         var recIdx = st.players[owner].completed.indexOf(rec);
         var sets = stripNode ? stripNode.querySelectorAll('.completed-set') : [];
@@ -1338,7 +1427,9 @@
         rec.cardIds.forEach(function (cid, idx) {
           var mini = minis[idx] || null;
           jobs.push({
-            from: from, to: rectOf(mini) || to, face: st.cards[cid],
+            // 開始矩形は充当カード1枚ごとの実矩形（UI3-H03）
+            from: ghostFromRect(before, cid, owner),
+            to: rectOf(mini) || to, face: st.cards[cid],
             hideKey: 'mini:' + owner + ':' + pid + ':' + idx, hideEl: mini
           });
         });
@@ -1776,7 +1867,9 @@
 
   // ===== 勝敗演出（UI再設計3 仕様3項） =====
   // ラウンド終了時とマッチ終了時に、全画面の結果オーバーレイを出す：
-  // 大きな WIN／LOSE 文字＋スコア内訳＋次の行動ボタン、の2段構え。
+  // 大きな結果文字＋スコア内訳＋次の行動ボタン、の2段構え。
+  // 結果文字はラウンド＝「上がり！」系、マッチ＝WIN／LOSE／DRAW と
+  // 使い分ける（UI3-M06）
   function openResultOverlay(titleText, titleClass, soundName) {
     var overlay = el('result-overlay');
     var title = el('result-title');
@@ -1812,12 +1905,16 @@
   function showRoundResult() {
     var st = V.session.state;
     var rr = st.roundResult;
+    // 大タイトルは「上がり」系にする（UI3-M06）：WIN/LOSE/DRAW は
+    // マッチ終了時のみ。ラウンドの勝ちを WIN と出すと試合の勝敗と
+    // 誤認されるため。色のクラス（win=金／lose=灰）は見た目の割当
+    // としてそのまま使う。音も勝敗音でなく宣言音に寄せる
     var titleText = rr.agariPlayer === null ? '流れ' :
-      (rr.agariPlayer === 0 ? 'WIN' : 'LOSE');
+      (rr.agariPlayer === 0 ? '上がり！' : '相手が上がり！');
     var titleClass = rr.agariPlayer === null ? 'draw' :
       (rr.agariPlayer === 0 ? 'win' : 'lose');
     var parts = openResultOverlay(titleText, titleClass,
-      rr.agariPlayer === null ? null : (rr.agariPlayer === 0 ? 'win' : 'lose'));
+      rr.agariPlayer === null ? null : 'declare');
     var body = parts.body;
     body.appendChild(h('p', 'result-sub',
       'ラウンド' + rr.round + '：' +
