@@ -149,7 +149,7 @@
   V.detailHover = false;   // 詳細がホバー由来か（タップで固定したものはホバー解除で閉じない）
   V.fxBefore = null;       // 演出用：アクション実行前のゾーンスナップショット
   V.fxHint = null;         // 演出用：直前アクションの手がかり {actor, type, choice}
-  V.dragState = null;      // ドラッグ中の情報 {id, ghost, startX, startY, active}
+  V.dragState = null;      // ドラッグ中の情報 {id, pointerId, startX, startY, active, ghost, area}（P1：document リスナー＋固定レイヤー方式）
   V.suppressClickUntil = 0; // ドラッグ直後のクリック抑止（時刻）
   V.cpuPlayback = null;    // CPUターンの段階再生の状態 {playback, index, timer}
   V.cpuFastForward = false; // CPU再生の早送りフラグ（画面タップで立つ）
@@ -250,6 +250,9 @@
       var img = document.createElement('img');
       img.src = artMap[name];
       img.alt = name;
+      // ネイティブの画像ドラッグ／長押しコールアウトがポインタ操作を
+      // 奪わないようにする（P1/F-01・調査A-2）
+      img.draggable = false;
       art.appendChild(img);
     } else {
       art.appendChild(h('span', 'art-initial', name.charAt(0)));

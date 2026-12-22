@@ -459,6 +459,37 @@
 #drop-zone { border-radius: 12px; }
 #drop-zone.drop-ready { outline: 3px dashed rgba(255,217,138,0.55); outline-offset: -4px; }
 #drop-zone.drop-hot { outline: 3px solid #ffd94d; outline-offset: -4px; background: rgba(255,217,138,0.07); }
+/* 長押しコールアウト／画像のネイティブドラッグ抑止（P1/F-01・調査A-2）：
+   iOS でカード絵を長押しするとコールアウトが出て pointercancel が
+   飛び、ドラッグが無言で中断されることがあるため */
+.card { -webkit-touch-callout: none; }
+.card img, .set-mini img { -webkit-user-drag: none; }
+/* ドラッグ専用レイヤー（P1/F-01）：対戦画面の再描画では作り直されない
+   固定要素。ゴーストはこの中に出し、キャプチャもここに取る */
+#drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 95; }
+/* ドラッグ中だけ出す広いドロップ領域（P1/F-02）：中央ゾーン（画面の
+   約2割）だけでは狭いため、ドラッグ中は画面の約32%まで広げた領域を
+   明示する。位置と大きさはドラッグ開始時に JS が inline style で決める */
+#drop-area {
+  position: fixed; z-index: 40; pointer-events: none;
+  border: 3px dashed rgba(255,217,138,0.85); border-radius: 16px;
+  background: rgba(16, 30, 44, 0.45);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; text-align: center;
+}
+#drop-area[hidden] { display: none; }
+#drop-area .drop-area-label {
+  font-size: 20px; font-weight: bold; color: #ffe9a8;
+  text-shadow: 0 2px 6px rgba(0,0,0,0.75);
+}
+#drop-area .drop-area-sub {
+  font-size: 12px; color: #dfe9ef; text-shadow: 0 1px 4px rgba(0,0,0,0.75);
+}
+#drop-area.hot {
+  border-style: solid; border-color: #ffd94d;
+  background: rgba(255,217,138,0.16);
+  box-shadow: inset 0 0 28px rgba(255,217,77,0.45);
+}
 /* リーチの発光（仕様3項） */
 .card.reach-glow {
   box-shadow: 0 0 0 2px #ffd94d, 0 0 12px rgba(255,217,77,0.75);

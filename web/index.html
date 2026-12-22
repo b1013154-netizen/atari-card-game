@@ -221,6 +221,15 @@
     </aside>
   </div>
   <div id="fx-layer" aria-hidden="true"></div>
+  <!-- ドラッグ専用レイヤー（P1/F-01）：再描画で作り直されない固定要素。
+       ポインタキャプチャとゴーストはここで管理する -->
+  <div id="drag-layer" aria-hidden="true"></div>
+  <!-- ドラッグ中だけ出す広いドロップ領域（P1/F-02）。位置と大きさは
+       ドラッグ開始時に ui-battle.js が中央ゾーン基準で決める -->
+  <div id="drop-area" hidden>
+    <div class="drop-area-label">ここにカードを出す</div>
+    <div class="drop-area-sub">手札のほうに戻して離すとキャンセル</div>
+  </div>
   <div id="turn-flash" hidden><span class="flash-text"></span></div>
   <div id="cutin-banner" hidden><span class="cutin-text">宣言できる！</span></div>
   <div id="effect-banner" hidden></div>

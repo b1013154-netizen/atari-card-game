@@ -28,6 +28,13 @@
     var me = st.players[0];
     var opp = st.players[1];
 
+    // ラウンド／対戦の終了局面では、進行中のドラッグを安全に解除する
+    // （P1/F-01：状態が変わった後のドロップで誤動作させない）
+    if (V.dragState && (st.phase === 'roundEnd' || st.phase === 'matchEnd' ||
+        st.phase === 'setup')) {
+      cancelDrag();
+    }
+
     // ステータスバー：ラウンド・デッキ・モード（スコアはリーダー帯へ移設）
     var bar = el('match-bar');
     clear(bar);
@@ -207,6 +214,7 @@
           var img = document.createElement('img');
           img.src = artMap[nm];
           img.alt = nm;
+          img.draggable = false;
           mini.appendChild(img);
         } else {
           mini.appendChild(h('span', 'mini-initial', nm.charAt(0)));
@@ -356,9 +364,14 @@
         }
         if (canOperate && V.pickMode === 'effect') {
           if (UI.cardEffectUsable(st, 0, id)) {
-            // 2タップ確定：1回目で持ち上げ、同じカードの2回目で確定（仕様P-02）。
-            // 1回目の時点でドックに名前と効果文が出る（UI-H01）。
-            // 確認省略ONのときは1タップで即使用する（UI再設計3 仕様2項）。
+            // 1回目のタップで持ち上げ、ドックに名前と効果文を出す
+            // （UI-H01）。確定はドックの「この効果を使う」ボタンだけ。
+            // 選択中のカードの再タップは即発動にせず選択解除にする
+            // （P1/F-03：詳細を再確認するつもりの2タップ目で効果が
+            // 発動してしまう事故の廃止。GPT F-03 の「再タップ即発動は
+            // 廃止」に対応）。
+            // 確認省略ONのときは1タップで即使用する（UI再設計3 仕様2項。
+            // ただし開示型の効果は runAction 側で発動確認が入る）。
             if (V.effectPickId === id) opts.selected = true;
             opts.onClick = function () {
               if (V.settings.skipConfirm) {
@@ -368,11 +381,9 @@
                 V.inspectId = null;
                 runAction({ type: 'cardEffect', cardId: id });
               } else if (V.effectPickId === id) {
-                V.pickMode = null;
                 V.effectPickId = null;
-                V.effectDenyId = null;
-                V.inspectId = null;
-                runAction({ type: 'cardEffect', cardId: id });
+                showCardDetail(name, { owner: 0, instanceId: id, silent: true });
+                render();
               } else {
                 V.effectPickId = id;
                 V.effectDenyId = null;
@@ -434,65 +445,196 @@
     }
   }
 
-  // ===== ドラッグ操作（UI再設計3 仕様2項） =====
+  // ===== ドラッグ操作（UI再設計3 仕様2項＋P1/F-01・F-02で構造改善） =====
   // Pointer Events でタッチ／マウス共通に扱う。一定距離を超えたら
   // ドラッグ開始とし、カードの複製（ゴースト）がポインタに追随する。
-  // 場（中央ゾーン）の上で離すと文脈に合った行動に入り、対象外で
-  // 離すとキャンセルして手札に戻る（ゴーストは消えるだけ）。
+  // ドラッグ中に出る広いドロップ領域（#drop-area）の上で離すと
+  // 文脈に合った行動に入り、対象外で離すとキャンセルして手札に戻る。
+  //
+  // P1での作り替え（調査A-1の構造欠陥への対応）：
+  // 旧実装はキャプチャとリスナーをカード要素自身に付けていたため、
+  // ドラッグ中の render()（演出復帰タイマー等）で要素が作り直される
+  // とキャプチャが解放され、pointerup が届かず dragState が残留して
+  // その対戦中ずっとドラッグ不能になった。新しい構造は：
+  // - リスナーは document に付け、キャプチャは再描画で消えない固定
+  //   レイヤー（#drag-layer）に取る。対象はDOM要素でなく物理
+  //   カードIDで管理し、ゴーストも #drag-layer 内に置く
+  // - ドラッグ中の手札ラック再描画は「保留しない」方式を選んだ。
+  //   リスナー・ゴースト・状態のどれもラック内に無いため、再描画
+  //   されてもドラッグは壊れない（保留方式は演出復帰の遅延や
+  //   状態不整合の温床になるため採らない）。代わりにドロップ時点で
+  //   対象カードの存在と操作の合法性を再検証する
+  // - pointercancel / lostpointercapture / 画面回転（resize）/
+  //   ウィンドウの blur / タブ非表示 / ラウンド終了でも、必ず
+  //   finishDrag(null) で状態を解除する
+  var DRAG_THRESHOLD = 12; // ドラッグ開始とみなす移動量（マンハッタン距離）
+  function dragLayer() { return el('drag-layer'); }
+
   function attachDrag(elm, id) {
     elm.addEventListener('pointerdown', function (ev) {
       if (V.busy || V.currentRunner || V.dragState) return;
       if (ev.button != null && ev.button !== 0) return;
-      var startX = ev.clientX, startY = ev.clientY;
-      var drag = { id: id, ghost: null, active: false };
+      var rect = elm.getBoundingClientRect();
+      var drag = {
+        id: id,
+        pointerId: ev.pointerId,
+        startX: ev.clientX, startY: ev.clientY,
+        active: false,
+        ghost: null,
+        // 要素が作り直されてもゴーストを作れるよう、見た目と寸法は
+        // pointerdown 時点で控える
+        snapshot: elm.cloneNode(true),
+        width: rect.width, height: rect.height,
+        area: null
+      };
       V.dragState = drag;
-      try { elm.setPointerCapture(ev.pointerId); } catch (e) { /* 環境により無い */ }
-      var onMove = function (mv) {
-        if (!drag.active) {
-          if (Math.abs(mv.clientX - startX) + Math.abs(mv.clientY - startY) < 12) return;
-          drag.active = true;
-          var rect = elm.getBoundingClientRect();
-          var g = elm.cloneNode(true);
-          g.classList.add('drag-ghost');
-          g.style.width = rect.width + 'px';
-          g.style.height = rect.height + 'px';
-          document.body.appendChild(g);
-          drag.ghost = g;
-          var zone = el('drop-zone');
-          if (zone) zone.classList.add('drop-ready');
-        }
-        drag.ghost.style.left = (mv.clientX - drag.ghost.offsetWidth / 2) + 'px';
-        drag.ghost.style.top = (mv.clientY - drag.ghost.offsetHeight * 0.7) + 'px';
-        var zone2 = el('drop-zone');
-        if (zone2) {
-          var zr = zone2.getBoundingClientRect();
-          var inside = mv.clientX >= zr.left && mv.clientX <= zr.right &&
-            mv.clientY >= zr.top && mv.clientY <= zr.bottom;
-          zone2.classList.toggle('drop-hot', inside);
-        }
-      };
-      var finish = function (up) {
-        elm.removeEventListener('pointermove', onMove);
-        elm.removeEventListener('pointerup', finish);
-        elm.removeEventListener('pointercancel', finish);
-        var wasActive = drag.active;
-        if (drag.ghost && drag.ghost.parentNode) drag.ghost.parentNode.removeChild(drag.ghost);
-        var zone = el('drop-zone');
-        if (zone) zone.classList.remove('drop-ready', 'drop-hot');
-        V.dragState = null;
-        if (!wasActive) return; // ただのタップ（クリック処理に任せる）
-        V.suppressClickUntil = Date.now() + 400;
-        if (!up || up.type === 'pointercancel') return;
-        var zr2 = zone ? zone.getBoundingClientRect() : null;
-        var inside2 = zr2 && up.clientX >= zr2.left && up.clientX <= zr2.right &&
-          up.clientY >= zr2.top && up.clientY <= zr2.bottom;
-        if (inside2) dropCardToField(id);
-      };
-      elm.addEventListener('pointermove', onMove);
-      elm.addEventListener('pointerup', finish);
-      elm.addEventListener('pointercancel', finish);
+      var layer = dragLayer();
+      if (layer && ev.pointerId != null && layer.setPointerCapture) {
+        try { layer.setPointerCapture(ev.pointerId); }
+        catch (e) { /* 取れなくても document のリスナーで追える */ }
+      }
+      document.addEventListener('pointermove', onDragMove);
+      document.addEventListener('pointerup', onDragUp);
+      document.addEventListener('pointercancel', onDragCancel);
+      if (layer) layer.addEventListener('lostpointercapture', onDragLostCapture);
     });
   }
+
+  function onDragMove(ev) {
+    var drag = V.dragState;
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    if (!drag.active) {
+      if (Math.abs(ev.clientX - drag.startX) +
+          Math.abs(ev.clientY - drag.startY) < DRAG_THRESHOLD) return;
+      activateDrag(drag);
+    }
+    if (drag.ghost) {
+      drag.ghost.style.left = (ev.clientX - drag.width / 2) + 'px';
+      drag.ghost.style.top = (ev.clientY - drag.height * 0.7) + 'px';
+    }
+    var inside = pointInDragArea(drag, ev.clientX, ev.clientY);
+    var area = el('drop-area');
+    if (area) area.classList.toggle('hot', inside);
+    var zone = el('drop-zone');
+    if (zone) zone.classList.toggle('drop-hot', inside);
+  }
+
+  function activateDrag(drag) {
+    drag.active = true;
+    drag.area = computeDropArea();
+    var g = drag.snapshot;
+    g.classList.add('drag-ghost');
+    g.style.width = drag.width + 'px';
+    g.style.height = drag.height + 'px';
+    var layer = dragLayer();
+    if (layer) layer.appendChild(g);
+    else document.body.appendChild(g);
+    drag.ghost = g;
+    showDropArea(drag.area);
+    var zone = el('drop-zone');
+    if (zone) zone.classList.add('drop-ready');
+  }
+
+  // ドロップ領域（P1/F-02）：中央ゾーンの矩形を土台に、縦は画面の
+  // 約32%まで広げる（ゾーン自体が既にそれ以上ならそのまま使う）。
+  // 矩形が取れない環境（幅・高さとも0）ではゾーン矩形そのものに
+  // 縮退する（従来の判定と一致させるための劣化動作）。
+  function computeDropArea() {
+    var zone = el('drop-zone');
+    var zr = zone && zone.getBoundingClientRect
+      ? zone.getBoundingClientRect() : null;
+    if (!zr) return null;
+    if (!zr.width && !zr.height) {
+      return { left: zr.left, top: zr.top, right: zr.right, bottom: zr.bottom };
+    }
+    var vw = window.innerWidth || zr.right;
+    var vh = window.innerHeight || zr.bottom;
+    var cy = (zr.top + zr.bottom) / 2;
+    var targetH = Math.max(zr.height, Math.round(vh * 0.32));
+    var top = cy - targetH / 2;
+    var bottom = cy + targetH / 2;
+    if (bottom > vh - 6) { top -= bottom - (vh - 6); bottom = vh - 6; }
+    if (top < 6) top = 6;
+    return {
+      left: Math.max(6, zr.left - 8), top: top,
+      right: Math.min(vw - 6, zr.right + 8), bottom: bottom
+    };
+  }
+  function showDropArea(area) {
+    var node = el('drop-area');
+    if (!node || !area) return;
+    node.style.left = area.left + 'px';
+    node.style.top = area.top + 'px';
+    node.style.width = (area.right - area.left) + 'px';
+    node.style.height = (area.bottom - area.top) + 'px';
+    node.classList.remove('hot');
+    node.hidden = false;
+  }
+  function hideDropArea() {
+    var node = el('drop-area');
+    if (node) { node.hidden = true; node.classList.remove('hot'); }
+  }
+  function pointInDragArea(drag, x, y) {
+    var a = drag.area;
+    if (!a) return false;
+    return x >= a.left && x <= a.right && y >= a.top && y <= a.bottom;
+  }
+
+  function onDragUp(ev) {
+    var drag = V.dragState;
+    if (!drag || ev.pointerId !== drag.pointerId) return;
+    finishDrag(ev);
+  }
+  function onDragCancel(ev) {
+    var drag = V.dragState;
+    if (!drag) return;
+    if (ev.pointerId != null && drag.pointerId != null &&
+        ev.pointerId !== drag.pointerId) return;
+    finishDrag(null);
+  }
+  function onDragLostCapture() {
+    if (V.dragState) finishDrag(null);
+  }
+
+  // ドラッグの終了処理。up が null のときはキャンセル（手札に戻る）。
+  // どの経路でも必ずリスナー・ゴースト・領域表示・dragState を
+  // 片付ける（残留させないことが F-01 の要）。
+  function finishDrag(up) {
+    var drag = V.dragState;
+    if (!drag) return;
+    document.removeEventListener('pointermove', onDragMove);
+    document.removeEventListener('pointerup', onDragUp);
+    document.removeEventListener('pointercancel', onDragCancel);
+    var layer = dragLayer();
+    if (layer) layer.removeEventListener('lostpointercapture', onDragLostCapture);
+    if (drag.ghost && drag.ghost.parentNode) {
+      drag.ghost.parentNode.removeChild(drag.ghost);
+    }
+    hideDropArea();
+    var zone = el('drop-zone');
+    if (zone) zone.classList.remove('drop-ready', 'drop-hot');
+    V.dragState = null;
+    if (!drag.active) return; // ただのタップ（クリック処理に任せる）
+    V.suppressClickUntil = Date.now() + 400;
+    if (!up) return; // キャンセル：何も起きない
+    if (!pointInDragArea(drag, up.clientX, up.clientY)) return; // 領域外＝キャンセル
+    // ドロップ時点の再検証（F-01）：ドラッグ中に状態が変わって
+    // いたら出さずにキャンセルする
+    if (!V.session || V.busy || V.currentRunner) return;
+    var st = V.session.state;
+    if (st.current !== 0 || st.phase !== 'action') return;
+    if (st.players[0].hand.indexOf(drag.id) < 0) return;
+    dropCardToField(drag.id);
+  }
+  // 外部要因からの安全な解除（回転・タブ切替・ラウンド終了など）
+  function cancelDrag() {
+    if (V.dragState) finishDrag(null);
+  }
+  window.addEventListener('resize', cancelDrag);
+  window.addEventListener('blur', cancelDrag);
+  document.addEventListener('visibilitychange', function () {
+    if (document.hidden) cancelDrag();
+  });
 
   // 場へドロップしたカードの行動（UI再設計3 仕様2項＋UI3-H02で
   // タップ経路と統一）。ドロップで選べる行動をまず列挙し、
@@ -535,15 +677,18 @@
       return;
     }
     if (actions.length === 1 && V.settings.skipConfirm) {
-      executeDropAction(id, actions[0]);
+      // 確認を経ていない即実行（P1/F-03：開示型の効果なら runAction
+      // 側で発動確認が入る）
+      executeDropAction(id, actions[0], false);
       return;
     }
     showDropChoice(id, actions);
   }
 
   // ドロップで確定した行動の実行（宣言／効果で、タップ経路の
-  // runAction 呼び出しと揃える）
-  function executeDropAction(id, action) {
+  // runAction 呼び出しと揃える）。explicit は「選択シートで行動を
+  // 明示的に選んだ」場合に true（P1/F-03 の発動確認を二重に出さない）
+  function executeDropAction(id, action, explicit) {
     if (action.kind === 'declare') {
       V.inspectId = null;
       runAction({
@@ -555,7 +700,7 @@
       V.effectPickId = null;
       V.effectDenyId = null;
       V.inspectId = null;
-      runAction({ type: 'cardEffect', cardId: id });
+      runAction({ type: 'cardEffect', cardId: id }, { explicit: !!explicit });
     }
   }
 
@@ -580,7 +725,7 @@
       var b = h('button', '', label);
       b.addEventListener('click', function () {
         closeModal();
-        executeDropAction(id, a);
+        executeDropAction(id, a, true);
       });
       row.appendChild(b);
     });
@@ -663,8 +808,9 @@
 
     if (V.pickMode === 'effect') {
       // UI-H01：確定前に、対象カードの名前と効果文をドック内に出す。
-      // 候補を切り替えただけでは消費しない（確定は同じカードの2タップ目
-      // か、このドックの「この効果を使う」ボタンだけ）。
+      // 候補を切り替えただけでは消費しない（確定はこのドックの
+      // 「この効果を使う」ボタンだけ。選択中カードの再タップは
+      // 選択解除。P1/F-03）。
       if (V.effectPickId != null) {
         var pickName = st.cards[V.effectPickId];
         var pickEff = G.cardEffectFor(st, pickName);
@@ -677,7 +823,9 @@
           V.effectPickId = null;
           V.effectDenyId = null;
           V.inspectId = null;
-          runAction({ type: 'cardEffect', cardId: id });
+          // ドックのボタンは効果文を見たうえでの明示的な確定操作
+          // （P1/F-03：開示型でも追加の発動確認は出さない）
+          runAction({ type: 'cardEffect', cardId: id }, { explicit: true });
         });
         bar.appendChild(bUse);
       } else if (V.effectDenyId != null) {
@@ -1101,7 +1249,9 @@
         bUseSp.addEventListener('click', function () {
           var id = entry.id;
           closeCardDetail();
-          runAction({ type: 'special', specialId: id });
+          // 詳細で効果文を見たうえでの明示的な確定操作（P1/F-03：
+          // 開示型でも追加の発動確認は出さない）
+          runAction({ type: 'special', specialId: id }, { explicit: true });
         });
         secUse.appendChild(bUseSp);
         body.appendChild(secUse);
@@ -1496,14 +1646,104 @@
   }
 
   // ===== アクション実行とモーダル =====
-  function runAction(action) {
+  // opts.explicit：プレイヤーが効果文を見たうえで明示的に確定操作を
+  // 済ませた経路（ドックの「この効果を使う」、スペシャル詳細の
+  // 「使用する」、ドロップの選択シート）かどうか。P1/F-03 の発動
+  // 確認は、明示的な確定を経ていない経路でのみ差し込む。
+  function runAction(action, opts) {
     if (V.busy || V.currentRunner) return;
+    opts = opts || {};
+    // 覗き見系（クエリ無しで非公開情報を見る効果）は、解決の途中に
+    // 開示点が無いため、実行開始前に発動確認を出す（P1/F-03）
+    var peek = !opts.explicit ? peekEffectOf(action) : null;
+    if (peek) {
+      showActivationConfirm(action, peek, function () {
+        runAction(action, { explicit: true });
+      });
+      return;
+    }
     V.noticeText = '';
     V.inspectId = null;
     V.fxBefore = snapshotState(V.session.state);
     V.fxHint = { actor: 'me', type: action.type, choice: action.choice };
     V.currentRunner = UI.startAction(V.session, action);
+    V.currentRunner.explicitActivation = !!opts.explicit;
+    V.currentRunner.gatePassed = false;
     stepRunner();
+  }
+
+  // クエリ無しで非公開情報を見る効果（エンジンが knowledge に記録
+  // する種類）。これらは質問モーダルの形で開示点を挟めないため、
+  // 種類で判定して実行前に確認する。それ以外の開示（山札の上から
+  // 選ぶ等）は全てエンジンが discloses 付きのクエリとして出すので、
+  // stepRunner 側のゲートで一元的に扱う（静的な種類リストに
+  // 依存しない）。
+  var PEEK_EFFECT_TYPES = { peekDeck: true, peekOpponent: true, peekOpponentHand: true };
+  function peekEffectOf(action) {
+    var st = V.session && V.session.state;
+    if (!st) return null;
+    if (action.type === 'cardEffect') {
+      var nm = st.cards[action.cardId];
+      var eff = nm ? G.cardEffectFor(st, nm) : null;
+      return eff && PEEK_EFFECT_TYPES[eff.type]
+        ? { name: nm, effect: eff } : null;
+    }
+    if (action.type === 'special') {
+      var def = SP.byId[action.specialId];
+      return def && def.effect && PEEK_EFFECT_TYPES[def.effect.type]
+        ? { name: def.name, effect: def.effect } : null;
+    }
+    return null;
+  }
+
+  // 発動確認（P1/F-03）：非公開情報の開示が始まる前に、「効果を
+  // 使う」こと自体を明示的に確定させる。ここで出すのは対象の名前と
+  // 効果文（公開情報）だけで、開示内容は一切出さない。キャンセル
+  // すると runner は捨てられ、カード・山札・乱数は実行前のままに
+  // なる（エンジンの巻き戻しによる）。確認省略ONでも省略しない。
+  function showActivationConfirm(action, info, onConfirm) {
+    openModal('効果を使用しますか？');
+    var body = el('modal-body');
+    body.appendChild(h('p', '', info.name + '：' + describeEffect(info.effect)));
+    body.appendChild(h('p', '', action.type === 'special'
+      ? '使うと、このスペシャルは消費されます（対戦中に1回だけ使えます）。'
+      : '使うと、このカードは消費されます。'));
+    body.appendChild(h('p', '',
+      'この効果では、山札や相手の手札などの非公開情報を見ます。見たあとは取り消せません。'));
+    modalButton('効果を使う', true, function () {
+      closeModal();
+      onConfirm();
+    });
+    modalButton('やめる', false, function () {
+      closeModal();
+      if (V.currentRunner) { V.currentRunner = null; V.fxBefore = null; }
+      render();
+    });
+  }
+
+  // この runner の次のクエリの前に発動確認を挟むべきか（P1/F-03）。
+  // 条件：カード効果／スペシャルで、明示的な確定を経ておらず、
+  // 次のクエリが非公開情報を開示する（discloses）もの。ゲートは
+  // クエリの内容を表示する前に出すため、この時点ではまだ何も
+  // 開示されていない。開示後のキャンセル不可（Q-21）は、ゲートを
+  // 通過した後のクエリ側で従来どおり維持される。
+  function needsActivationGate(runner) {
+    if (runner.explicitActivation || runner.gatePassed) return false;
+    var t = runner.action.type;
+    if (t !== 'cardEffect' && t !== 'special') return false;
+    return !!(runner.query && runner.query.discloses);
+  }
+  function activationInfoOf(runner) {
+    var st = V.session.state;
+    if (runner.action.type === 'cardEffect') {
+      var nm = st.cards[runner.action.cardId];
+      return { name: nm, effect: nm ? G.cardEffectFor(st, nm) : null };
+    }
+    var def = SP.byId[runner.action.specialId];
+    return {
+      name: def ? def.name : runner.action.specialId,
+      effect: def ? def.effect : null
+    };
   }
 
   function stepRunner() {
@@ -1520,15 +1760,14 @@
       return;
     }
     if (runner.query) {
-      showQueryModal(runner.query, runner.queryHand, function (answer) {
-        UI.answerAction(runner, answer);
-        stepRunner();
-      }, function () {
-        // キャンセル：runner を捨てる（状態は巻き戻し済み）
-        V.currentRunner = null;
-        V.fxBefore = null;
-        render();
-      });
+      if (needsActivationGate(runner)) {
+        showActivationConfirm(runner.action, activationInfoOf(runner), function () {
+          runner.gatePassed = true;
+          presentQuery(runner);
+        });
+        return;
+      }
+      presentQuery(runner);
       return;
     }
     if (runner.done) {
@@ -1540,6 +1779,20 @@
       presentPlayerAction(doneAction);
       postAction();
     }
+  }
+
+  // runner の保留中クエリをモーダルで提示する（発動確認ゲートの
+  // 有無によらず、提示そのものは従来どおり）
+  function presentQuery(runner) {
+    showQueryModal(runner.query, runner.queryHand, function (answer) {
+      UI.answerAction(runner, answer);
+      stepRunner();
+    }, function () {
+      // キャンセル：runner を捨てる（状態は巻き戻し済み）
+      V.currentRunner = null;
+      V.fxBefore = null;
+      render();
+    });
   }
 
   // プレイヤーの行動の見せ方（音と効果演出。仕様3項・5項）
@@ -1995,6 +2248,7 @@
   V.playDealFx = playDealFx;
   V.showEffectBanner = showEffectBanner;
   V.dropCardToField = dropCardToField;
+  V.cancelDrag = cancelDrag;
   V.renderEndTurnBtn = renderEndTurnBtn;
   V.onEndTurnBtn = onEndTurnBtn;
 })();
