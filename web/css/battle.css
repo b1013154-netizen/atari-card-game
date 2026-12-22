@@ -468,45 +468,53 @@
 }
 /* ターン終了の丸ボタン（仕様2項）：右端に常駐し、状態表示を兼ねる。
    相手ターン中は裏返った色で「相手のターン」と出す */
-/* 丸ボタンは形（円・68px・border 3px）を維持し、金属メダルの質感だけ足す：
-   中央の盛り上がり＋内側の二重リング（彫り込み）。状態色（data-mode）は維持 */
+/* ボタン画像フレーム化：見た目は生成メダリオン画像（btn-round.webp）を
+   ::before の装飾レイヤーで敷く。本体の地と縁は透明にし、border 3px は
+   箱の寸法（68px・内容幅54px）を従来と一致させるため幅だけ残す。
+   画像は高さ112%で敷き、宝石面（画像の暗色円≒直径420/605）が約54px
+   になってラベル（最大4字×13px≒52px）が収まるようにする。左右の
+   はみ出し（約10px）はボタン自体の right 余白（12px）の内側に収まる。
+   状態（data-mode）は画像への filter と文字色で表す：ready＝緑の発光、
+   need＝金の発光、cpu＝減彩＋暗転、wait＝控えめな減彩。 */
 .end-turn-btn {
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   width: 68px; height: 68px; min-height: 68px; border-radius: 50%; z-index: 30;
   padding: 4px; display: flex; align-items: center; justify-content: center;
   text-align: center; font-size: 13px; font-weight: bold; line-height: 1.25;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.13) 0 52%, rgba(255,255,255,0) 62%),
-    radial-gradient(circle at 35% 30%, #3f9161, #2e6b46 70%);
-  border: 3px solid #57b87c; color: #eafff2;
-  box-shadow:
-    inset 0 0 0 2px rgba(0,0,0,0.35),
-    inset 0 0 0 4px rgba(255,255,255,0.10),
-    inset 0 -6px 10px rgba(0,0,0,0.35),
-    inset 0 4px 7px rgba(255,255,255,0.14),
-    0 4px 14px rgba(0,0,0,0.5);
+  background: none; border: 3px solid transparent; color: #eafff2;
+  box-shadow: none;
+}
+.end-turn-btn::before {
+  content: ""; position: absolute; left: 50%; top: 50%; z-index: -1;
+  height: 112%; aspect-ratio: 700 / 605;
+  transform: translate(-50%, -50%);
+  background: url('../art/btn-round.webp') center / contain no-repeat;
+  filter: drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+  pointer-events: none;
 }
 .end-turn-btn:disabled { opacity: 0.92; cursor: default; }
-.end-turn-btn[data-mode="cpu"] {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.10) 0 52%, rgba(255,255,255,0) 62%),
-    radial-gradient(circle at 35% 30%, #4a6076, #374958 70%);
-  border-color: #54687a; color: #cfd9df;
+.end-turn-btn[data-mode="cpu"] { color: #cfd9df; }
+.end-turn-btn[data-mode="cpu"]::before {
+  filter: grayscale(0.55) brightness(0.7) drop-shadow(0 4px 10px rgba(0,0,0,0.5));
 }
-.end-turn-btn[data-mode="wait"] { border-color: #54687a; color: #b9c6cf; }
-.end-turn-btn[data-mode="need"] {
-  background:
-    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.16) 0 52%, rgba(255,255,255,0) 62%),
-    radial-gradient(circle at 35% 30%, #c2a437, #8a6d1e 70%);
-  border-color: #ffd94d; color: #fff8dc;
+.end-turn-btn[data-mode="wait"] { color: #b9c6cf; }
+.end-turn-btn[data-mode="wait"]::before {
+  filter: saturate(0.55) brightness(0.85) drop-shadow(0 4px 10px rgba(0,0,0,0.5));
 }
-.end-turn-btn[data-mode="ready"]:not(:disabled) {
-  box-shadow:
-    inset 0 0 0 2px rgba(0,0,0,0.35),
-    inset 0 0 0 4px rgba(255,255,255,0.10),
-    inset 0 -6px 10px rgba(0,0,0,0.35),
-    inset 0 4px 7px rgba(255,255,255,0.14),
-    0 0 0 2px rgba(87,184,124,0.5), 0 0 16px rgba(87,184,124,0.55), 0 4px 14px rgba(0,0,0,0.5);
+.end-turn-btn[data-mode="need"] { color: #fff8dc; }
+.end-turn-btn[data-mode="need"]::before {
+  filter: brightness(1.06) drop-shadow(0 0 9px rgba(255,217,77,0.55)) drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+}
+.end-turn-btn[data-mode="ready"]:not(:disabled)::before {
+  filter: brightness(1.05) drop-shadow(0 0 10px rgba(87,184,124,0.6)) drop-shadow(0 4px 10px rgba(0,0,0,0.5));
+}
+.end-turn-btn:active:not(:disabled) .et-label { transform: translateY(1px); }
+/* ベースの button:hover 背景（石グラデーション）が、半透明の宝石面の
+   裏に透けて見えないようにする */
+.end-turn-btn:hover:not(:disabled) { background: none; }
+/* 小画面（ボタン60px・right 8px）でははみ出しを余白の内側に収める */
+@media (max-width: 980px) {
+  .end-turn-btn::before { height: 106%; }
 }
 /* ラベルは意図した2行表示にする（UI3-H01：「ターン／終了」
    「相手の／ターン」。内容幅54pxに1行では収まらず意図せぬ折り返しに
@@ -654,4 +662,59 @@
   #effect-banner.show .effect-banner-card,
   #effect-banner.show .effect-banner-cap { animation-duration: 0.2s; }
   #cutin-banner.show .cutin-text { animation-duration: 0.2s; }
+}
+
+/* ===== ドック等の確定系ボタンの画像フレーム化（ボタン画像フレーム化） =====
+   主フレーム（btn-primary.webp）を border-image（slice 上下18%／
+   左右15%、fill）で見た目そのものにする。方式の詳細は settings.css の
+   同名セクション冒頭コメント参照。対象は確定系（.primary）のみ：
+   ドックの副ボタン（選択ドロー／カード効果を使う／やめる）は文言が
+   長く宝石面に収まらないものがあることと、主従の階層を保つため、
+   従来の石の質感のまま残す。宣言ボタン（緑＝意味色）も対象外。
+   外寸（min-height・flex）は従来のまま変えていない。 */
+.action-bar button.primary {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 20px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+}
+.detail-use-btn.primary {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+}
+.result-actions button.primary {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+}
+.result-actions button:not(.primary) {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+}
+.action-bar button.primary:hover:not(:disabled),
+.detail-use-btn.primary:hover:not(:disabled),
+.result-actions button:hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.action-bar button.primary:active:not(:disabled),
+.detail-use-btn.primary:active:not(:disabled),
+.result-actions button:active:not(:disabled) { transform: translateY(1px); }
+.action-bar button.primary:disabled,
+.detail-use-btn.primary:disabled,
+.result-actions button:disabled {
+  opacity: 1; filter: grayscale(0.5) brightness(0.62);
 }

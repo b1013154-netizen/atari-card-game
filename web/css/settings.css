@@ -369,3 +369,128 @@
 }
 .special-actions #special-confirm { flex: 1 1 180px; min-height: 52px; font-size: 16px; }
 .special-actions button { min-height: 52px; }
+
+/* ===== ボタン画像フレーム化（2026-12-22 追加修正） =====
+   ユーザー指摘「四角い形そのものがパワポみたい」への対応。CSS の質感
+   だけでは形が変わらないため、生成した装飾フレーム画像
+   （web/art/btn-primary.webp＝主／btn-sub.webp＝副）をボタンの見た目
+   そのものにする。実装は2方式：
+   (A) border-image 方式（矩形ボタン用）：画像を9分割し、角の装飾と
+       左右の宝石は slice（上下18%／左右15%）に残して伸縮させ、中央の
+       宝石面は fill で面として敷く。border 幅は slice と同じ比率
+       （150:65 ≒ 2.3:1）にし、角装飾が潰れないようにする。外寸
+       （width／height／min-height）は従来のまま変えず、内側の
+       padding だけで文字の収まりを調整する。fill 非対応環境では
+       下に敷いた紺の放射グラデーションが宝石面の代わりに見える。
+   (B) ::before 方式（形が決まった要素用）：フレーム画像を自然な
+       アスペクトのまま装飾レイヤーとして背後に敷き、はみ出しは
+       レイヤー側で吸収する（タイトル画面のスタート導線と、
+       対戦画面のメダリオン＝ battle.css 側）。
+   文字は HTML のまま残し、宝石面に金文字（#ffe9a8）＋影で載せる。
+   状態表現：hover＝発光（brightness＋drop-shadow）、押下＝1px沈む、
+   disabled＝減彩＋暗転（filter。全体 opacity 0.45 の二重暗転を避ける
+   ため、フレーム化したボタンでは opacity を 1 に戻す）。
+   意味色が必須の要素（宣言ボタンの緑、ジャンルバッジ等）は対象外。 */
+
+/* --- (B) タイトル画面のスタート導線：文言の背後に主フレームを敷く --- */
+.title-start { isolation: isolate; color: #ffedb5; }
+.title-start::before {
+  content: ""; position: absolute; left: 50%; top: 50%; z-index: -1;
+  width: min(82vw, 360px); aspect-ratio: 1000 / 363;
+  transform: translate(-50%, -50%);
+  background: url('../art/btn-primary.webp') center / contain no-repeat;
+  filter: drop-shadow(0 8px 20px rgba(0,0,0,0.55));
+  pointer-events: none;
+}
+
+/* --- (A) ホームの対戦ボタン（主フレーム・大） --- */
+button.primary.home-battle-btn {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 12px 28px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 30px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+}
+button.primary.home-battle-btn:hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 10px rgba(150,110,255,0.4));
+}
+button.primary.home-battle-btn:active:not(:disabled) { transform: translateY(1px); }
+
+/* --- (A) ホームの石板メニュー（副フレーム・小） --- */
+.home-menu .home-slab {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 8px 18px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  padding: 2px 8px; color: #ffe9a8;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+  box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+}
+.home-menu .home-slab:hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.home-menu .home-slab:active:not(:disabled) { transform: translateY(1px); }
+/* 準備中の無効石板はフレームごと減彩＋暗転（押せない見た目を保つ） */
+.home-menu .home-slab.soon { opacity: 0.55; filter: saturate(0.3) brightness(0.78); }
+
+/* --- (A) 対戦設定の CTA（主フレーム・大） --- */
+.setup-form .cta.primary {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 11px 26px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 30px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+  box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+}
+.setup-form .cta.primary:hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 10px rgba(150,110,255,0.4));
+}
+.setup-form .cta.primary:active:not(:disabled) { transform: translateY(1px); }
+
+/* --- (A) 対戦設定の「ホームへ戻る」（副フレーム・中） --- */
+.setup-form .menu-back-btn {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+}
+.setup-form .menu-back-btn:hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.setup-form .menu-back-btn:active:not(:disabled) { transform: translateY(1px); }
+
+/* --- (A) スペシャル自選のアクション（主＝主フレーム・大／他＝副フレーム・中） --- */
+.special-actions #special-confirm {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 11px 26px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 26px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+}
+.special-actions button:not(.primary) {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  padding: 0 22px; color: #ffe9a8;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+}
+.special-actions #special-confirm:hover:not(:disabled),
+.special-actions button:not(.primary):hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.special-actions #special-confirm:active:not(:disabled),
+.special-actions button:not(.primary):active:not(:disabled) { transform: translateY(1px); }
+
+/* フレーム化したボタンの disabled は減彩＋暗転（全体 opacity との二重暗転を避ける） */
+.setup-form .cta.primary:disabled,
+.setup-form .menu-back-btn:disabled,
+.special-actions button:disabled {
+  opacity: 1; filter: grayscale(0.5) brightness(0.62);
+}

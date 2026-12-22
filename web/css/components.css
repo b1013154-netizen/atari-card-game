@@ -324,3 +324,37 @@
   .game-main.gm-declare .discard-pile .card,
   .game-main.gm-discard .discard-pile .card { width: 54px; }
 }
+
+/* ===== モーダルボタンの画像フレーム化（ボタン画像フレーム化） =====
+   主ボタン＝主フレーム（btn-primary.webp）、副ボタン＝副フレーム
+   （btn-sub.webp）を border-image（slice 上下18%／左右15%、fill）で
+   見た目そのものにする。方式の詳細は settings.css の同名セクション
+   冒頭コメント参照。モーダルボタンの外寸（min-height 48px・並び・
+   order）は従来のまま変えていない。取消（.cancel）は副フレームの
+   上に減彩を重ね、主張を落とした役割を保つ。 */
+.modal-actions button.primary {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
+}
+.modal-actions button:not(.primary) {
+  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
+  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
+  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
+  padding: 0 24px; color: #ffe9a8;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
+}
+.modal-actions button.cancel { filter: saturate(0.45); color: #e8d9d5; }
+.modal-actions button.primary:hover:not(:disabled),
+.modal-actions button:not(.primary):hover:not(:disabled) {
+  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.modal-actions button.cancel:hover:not(:disabled) {
+  filter: saturate(0.45) brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
+}
+.modal-actions button:active:not(:disabled) { transform: translateY(1px); }
+.modal-actions button:disabled { opacity: 1; filter: grayscale(0.5) brightness(0.62); }
