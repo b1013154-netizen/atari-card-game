@@ -837,7 +837,7 @@
             ? 'カード効果に使うカードを手札からタップしてください（タップで即使用します）'
             : 'カード効果に使うカードを手札から選んでください'));
       }
-      var bCancelE = h('button', '', 'やめる');
+      var bCancelE = h('button', 'cancel', 'やめる');
       bCancelE.addEventListener('click', function () {
         V.pickMode = null; V.effectPickId = null; V.effectDenyId = null; render();
       });
@@ -867,7 +867,7 @@
         runAction({ type: 'endTurn', discards: ids });
       });
       bar.appendChild(bOk);
-      var bCancelD = h('button', '', 'やめる');
+      var bCancelD = h('button', 'cancel', 'やめる');
       bCancelD.addEventListener('click', function () {
         V.pickMode = null; V.discardSelection = {}; render();
       });
@@ -1718,7 +1718,7 @@
       closeModal();
       if (V.currentRunner) { V.currentRunner = null; V.fxBefore = null; }
       render();
-    });
+    }).classList.add('cancel');
   }
 
   // この runner の次のクエリの前に発動確認を挟むべきか（P1/F-03）。
@@ -1983,7 +1983,7 @@
     var cancelable = !query.discloses;
     var addCancel = function () {
       if (!cancelable) return;
-      modalButton('やめる（取り消す）', false, function () { closeModal(); onCancel(); });
+      modalButton('やめる（取り消す）', false, function () { closeModal(); onCancel(); }).classList.add('cancel');
     };
     var pickOneCard = function (title, ids) {
       openModal(title);

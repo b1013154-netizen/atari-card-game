@@ -48,10 +48,22 @@
 }
 .home-battle-btn {
   width: min(320px, 84vw); height: 68px; font-size: 24px; font-weight: bold;
-  border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,0.5);
+  border-radius: 14px;
+  /* .primary の内側ラインを残したまま、外側の影だけ大きなものに差し替える */
+  box-shadow:
+    inset 0 0 0 1px rgba(30,20,4,0.65),
+    inset 0 1px 0 rgba(255,225,150,0.35),
+    inset 0 -3px 5px rgba(0,0,0,0.45),
+    0 6px 22px rgba(0,0,0,0.5);
 }
 .home-links { display: flex; gap: 10px; }
-.home-links button { min-height: 44px; padding: 8px 22px; background: rgba(27,40,49,0.85); }
+.home-links button {
+  min-height: 44px; padding: 8px 22px;
+  /* 背景画の上に乗るため、石地グラデーションにも透過を残す */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, rgba(76,96,118,0.92) 0%, rgba(51,70,90,0.92) 52%, rgba(39,57,76,0.94) 100%);
+}
 .menu-screen { max-width: 680px; margin: 0 auto; }
 .menu-panel { background: #2b414f; border-radius: 10px; padding: 16px 18px; margin-bottom: 14px; }
 .howto-list { margin: 8px 0; padding-left: 20px; line-height: 1.7; }
@@ -72,58 +84,142 @@
   /* 祖先の min-content に引っ張られて箱自体が画面幅を超えないようにする */
   min-width: 0; max-width: 100%;
 }
+/* デッキカード／モードタイル／スペシャル自選は「石板」の質感で揃える
+   （ボタン素材化）。border 幅（2px）・寸法は従来のまま。名前だけ
+   Reggae One、説明文（.dc-meta／.tile-feature／.sp-desc）は本文フォント */
 .deck-card {
   flex: 0 0 auto; width: 132px; min-height: 76px; text-align: left;
-  background: #243845; border: 2px solid #4d687a; border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #3d546c 0%, #2b4054 55%, #223344 100%);
+  border: 2px solid #5d7488; border-radius: 10px;
   padding: 10px 12px; display: flex; flex-direction: column; gap: 3px;
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    inset 0 -3px 5px rgba(0,0,0,0.3),
+    0 2px 5px rgba(0,0,0,0.35);
 }
-.deck-card:hover:not(:disabled) { background: #2b4356; }
+.deck-card:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.18), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #49637e 0%, #334a63 55%, #2a3d52 100%);
+}
 .deck-card .dc-name { font-weight: bold; font-size: 14px; }
-.deck-card .dc-meta { color: #b9c6cf; font-size: 11px; line-height: 1.45; }
-.deck-card.selected { border-color: #d98d3a; background: #3a5064; box-shadow: 0 0 0 1px #d98d3a; }
+.deck-card .dc-meta {
+  color: #b9c6cf; font-size: 11px; line-height: 1.45;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
+.deck-card.selected {
+  border-color: #d9a83f;
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.15), rgba(255,225,150,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #5d4a2a 0%, #453620 55%, #342812 100%);
+  box-shadow:
+    0 0 0 1px #d9a83f,
+    inset 0 0 0 1px rgba(30,20,4,0.6),
+    inset 0 1px 0 rgba(255,225,150,0.3),
+    inset 0 0 14px rgba(255,190,80,0.18),
+    0 2px 6px rgba(0,0,0,0.4);
+}
 /* モード：選択タイル */
 .mode-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .mode-tile {
   position: relative; display: flex; flex-direction: column; gap: 4px;
-  background: #243845; border: 2px solid #4d687a; border-radius: 10px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #3d546c 0%, #2b4054 55%, #223344 100%);
+  border: 2px solid #5d7488; border-radius: 10px;
   padding: 12px; cursor: pointer; min-height: 76px;
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    inset 0 -3px 5px rgba(0,0,0,0.3),
+    0 2px 5px rgba(0,0,0,0.35);
 }
 .mode-tile input { position: absolute; opacity: 0; pointer-events: none; }
-.mode-tile .tile-name { font-weight: bold; font-size: 15px; }
+.mode-tile .tile-name {
+  font-weight: bold; font-size: 15px;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
 .mode-tile .tile-feature { color: #b9c6cf; font-size: 12px; line-height: 1.45; }
-.mode-tile.checked, .mode-tile:has(input:checked) { border-color: #d98d3a; background: #3a5064; box-shadow: 0 0 0 1px #d98d3a; }
+.mode-tile.checked, .mode-tile:has(input:checked) {
+  border-color: #d9a83f;
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.15), rgba(255,225,150,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #5d4a2a 0%, #453620 55%, #342812 100%);
+  box-shadow:
+    0 0 0 1px #d9a83f,
+    inset 0 0 0 1px rgba(30,20,4,0.6),
+    inset 0 1px 0 rgba(255,225,150,0.3),
+    inset 0 0 14px rgba(255,190,80,0.18),
+    0 2px 6px rgba(0,0,0,0.4);
+}
 /* セグメントコントロール */
 .segmented {
-  display: flex; background: #243845; border: 1px solid #4d687a; border-radius: 10px; overflow: hidden;
+  display: flex; border: 1px solid #5d7488; border-radius: 10px; overflow: hidden;
+  /* 溝に石板がはまる見た目：容器側は暗い石＋内側の影 */
+  background: linear-gradient(180deg, #1e2c3a, #243645);
+  box-shadow: inset 0 2px 6px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(8,14,20,0.4);
 }
 .segmented label {
   flex: 1; text-align: center; padding: 11px 6px; cursor: pointer;
   font-size: 14px; min-height: 44px; display: flex; align-items: center; justify-content: center;
-  border-left: 1px solid #4d687a;
+  border-left: 1px solid #5d7488;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
 }
 .segmented label:first-child { border-left: none; }
 .segmented label input { position: absolute; opacity: 0; pointer-events: none; }
-.segmented label.checked, .segmented label:has(input:checked) { background: #446478; font-weight: bold; }
+.segmented label.checked, .segmented label:has(input:checked) {
+  /* 選択中は石板が光を受ける（浮き上がり＋上面の光） */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, #5d7691 0%, #44607c 55%, #38536e 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -2px 4px rgba(0,0,0,0.3);
+  font-weight: bold;
+}
 .segmented label:has(input:disabled) { opacity: 0.4; cursor: default; }
 /* トグルスイッチ */
 .switch-row { display: flex; align-items: center; gap: 10px; cursor: pointer; min-height: 44px; }
 .switch-row input { position: absolute; opacity: 0; pointer-events: none; }
 .switch {
-  flex: 0 0 auto; width: 50px; height: 30px; border-radius: 999px; background: #54687a;
+  flex: 0 0 auto; width: 50px; height: 30px; border-radius: 999px;
+  /* 寸法は従来のまま。溝＝暗い石＋内影、つまみ＝金属の球 */
+  background: linear-gradient(180deg, #5d7185, #43586c);
+  box-shadow: inset 0 2px 4px rgba(0,0,0,0.45), inset 0 -1px 0 rgba(255,255,255,0.15);
   position: relative; transition: background 0.15s;
 }
 .switch::after {
   content: ""; position: absolute; top: 3px; left: 3px; width: 24px; height: 24px;
-  border-radius: 50%; background: #f2f0e9; transition: left 0.15s;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ffffff, #d9d4c4 70%, #b9b29c);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(0,0,0,0.15);
+  transition: left 0.15s;
 }
-.switch-row input:checked + .switch { background: #b96a1e; }
+.switch-row input:checked + .switch {
+  background: linear-gradient(180deg, #d98d3a, #b96a1e);
+  box-shadow: inset 0 2px 4px rgba(60,32,0,0.5), inset 0 -1px 0 rgba(255,225,150,0.3);
+}
 .switch-row input:checked + .switch::after { left: 23px; }
 .switch-row .switch-text { font-size: 14px; }
 /* CTA：下部固定 */
 .setup-form .cta {
   position: sticky; bottom: calc(12px + env(safe-area-inset-bottom));
   width: 100%; height: 52px; font-size: 17px; margin-top: 6px;
-  box-shadow: 0 4px 18px rgba(0,0,0,0.45);
+  /* .primary の内側ラインを残したまま外側の影だけ差し替える */
+  box-shadow:
+    inset 0 0 0 1px rgba(30,20,4,0.65),
+    inset 0 1px 0 rgba(255,225,150,0.35),
+    inset 0 -3px 5px rgba(0,0,0,0.45),
+    0 4px 18px rgba(0,0,0,0.45);
 }
 
 /* ===== スペシャル自選 ===== */
@@ -146,13 +242,38 @@
 }
 @media (max-width: 380px) { .special-pool { grid-template-columns: 1fr; } }
 .special-pick {
-  display: flex; flex-direction: column; gap: 3px; background: #2b414f;
-  border: 2px solid #4d687a; border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px;
+  display: flex; flex-direction: column; gap: 3px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #3d546c 0%, #2b4054 55%, #223344 100%);
+  border: 2px solid #5d7488; border-radius: 10px; padding: 10px 12px; cursor: pointer; font-size: 13px;
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    inset 0 -3px 5px rgba(0,0,0,0.3),
+    0 2px 5px rgba(0,0,0,0.35);
 }
 .special-pick input { position: absolute; opacity: 0; pointer-events: none; }
-.special-pick .sp-name { font-weight: bold; font-size: 14px; }
+.special-pick .sp-name {
+  font-weight: bold; font-size: 14px;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
 .special-pick .sp-desc { color: #b9c6cf; font-size: 11px; line-height: 1.4; }
-.special-pick.selected { border-color: #7d5ba6; background: #3d2c55; box-shadow: 0 0 0 1px #7d5ba6; }
+.special-pick.selected {
+  border-color: #9a7bc8;
+  /* 選択中はスペシャルの紫を石の質感で（色の役割は維持） */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #4c3870 0%, #3d2c55 55%, #2f2145 100%);
+  box-shadow:
+    0 0 0 1px #7d5ba6,
+    inset 0 0 0 1px rgba(16,8,32,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.2),
+    inset 0 0 14px rgba(160,120,255,0.16),
+    0 2px 6px rgba(0,0,0,0.4);
+}
 .special-actions {
   position: sticky; bottom: 0; z-index: 5; display: flex; gap: 8px; flex-wrap: wrap;
   background: #20303c; padding: 10px 0 calc(10px + env(safe-area-inset-bottom)); margin-top: 12px;

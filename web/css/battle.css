@@ -236,12 +236,35 @@
 
 /* ===== スペシャル棚 ===== */
 .special-chip {
-  flex: 0 0 auto; display: inline-flex; flex-direction: column; gap: 1px; background: #4a3566; color: #f2e9ff;
-  border: 1px solid #7d5ba6; border-radius: 8px; padding: 5px 10px; font-size: 13px;
+  flex: 0 0 auto; display: inline-flex; flex-direction: column; gap: 1px; color: #f2e9ff;
+  /* スペシャルの紫は色の役割として維持し、石の質感だけ重ねる（ボタン素材化）。
+     名前は Reggae One、説明の small は本文フォントに戻す */
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #5a4480 0%, #4a3566 55%, #3a2952 100%);
+  border: 1px solid #8d6fc0; border-radius: 8px; padding: 5px 10px; font-size: 13px;
   max-width: 170px; min-height: 48px; justify-content: center; line-height: 1.3;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+  box-shadow:
+    inset 0 0 0 1px rgba(16,8,32,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    inset 0 -3px 5px rgba(0,0,0,0.35),
+    0 2px 5px rgba(0,0,0,0.4);
 }
-.special-chip small { color: #cdbcf0; font-size: 10px; line-height: 1.3; }
-.special-chip.usable { cursor: pointer; border-color: #ffd98a; box-shadow: 0 0 0 1px #ffd98a, 0 0 10px rgba(255,217,138,0.35); }
+.special-chip small {
+  color: #cdbcf0; font-size: 10px; line-height: 1.3;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
+.special-chip.usable {
+  cursor: pointer; border-color: #ffd98a;
+  box-shadow:
+    inset 0 0 0 1px rgba(16,8,32,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    inset 0 -3px 5px rgba(0,0,0,0.35),
+    0 0 0 1px #ffd98a, 0 0 10px rgba(255,217,138,0.35);
+}
 .special-chip.usable:hover { outline: 3px solid #ffd98a; }
 .special-chip.used { opacity: 0.4; }
 /* UI-H01以降は全チップがタップで詳細を開くため、カーソルも揃える */
@@ -257,11 +280,29 @@
 .action-bar button { min-height: 48px; font-size: 15px; flex: 1 1 auto; }
 .action-bar button.primary { flex: 1.4 1 auto; }
 .declare-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; min-width: 0; max-width: 100%; }
-.declare-btn { background: #2e6b46; border-color: #3f9161; min-height: 48px; }
-.declare-btn:hover:not(:disabled) { background: #378154; }
+/* 宣言ボタン：上がり・完成の緑（意味色）は維持し、石の質感を重ねる */
+.declare-btn {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #3f7d57 0%, #2e6b46 55%, #245539 100%);
+  border-color: #57b87c; min-height: 48px;
+}
+.declare-btn:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #499566 0%, #378154 55%, #2a6143 100%);
+  border-color: #6fc78f;
+}
 .declare-main {
   flex: 1 0 auto; font-size: 17px; font-weight: bold; min-height: 54px;
-  box-shadow: 0 0 0 2px #57b87c, 0 4px 16px rgba(46,107,70,0.55);
+  /* 発光枠（状態表現）は維持し、内側ラインを足す */
+  box-shadow:
+    inset 0 0 0 1px rgba(6,26,14,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    inset 0 -3px 5px rgba(0,0,0,0.35),
+    0 0 0 2px #57b87c, 0 4px 16px rgba(46,107,70,0.55);
 }
 .declare-chip { flex: 0 0 auto; font-size: 13px; }
 /* 宣言可能時も主要ボタンは48pxを維持する（仕様条件2）。ドック内の優先順位は
@@ -308,7 +349,9 @@
   position: absolute; top: 3px; right: 3px; z-index: 3;
   width: 20px; height: 20px; min-height: 20px; padding: 0;
   border-radius: 50%; font-size: 11px; font-weight: bold; line-height: 1;
-  background: rgba(27,40,49,0.85); color: #ffd98a; border: 1px solid #ffd98a;
+  background: radial-gradient(circle at 35% 30%, rgba(90,113,137,0.95), rgba(27,40,49,0.95) 75%);
+  color: #ffd98a; border: 1px solid #ffd98a;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 3px rgba(0,0,0,0.5);
 }
 .detail-head { display: flex; gap: 12px; align-items: flex-start; }
 .detail-card { width: 84px; flex: 0 0 auto; }
@@ -340,7 +383,14 @@
 .p-chips-label { font-size: 11px; color: #9fc3dd; }
 .p-chip {
   min-height: 30px; padding: 3px 9px; font-size: 12px; border-radius: 999px;
-  background: #385263; border: 1px solid #54687a;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, #4c6076 0%, #385263 55%, #2c4256 100%);
+  border: 1px solid #7d97ac;
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.18),
+    0 1px 3px rgba(0,0,0,0.4);
 }
 
 /* ===== 演出（第2次仕様 第6項・S-09） ===== */
@@ -411,27 +461,45 @@
 }
 /* ターン終了の丸ボタン（仕様2項）：右端に常駐し、状態表示を兼ねる。
    相手ターン中は裏返った色で「相手のターン」と出す */
+/* 丸ボタンは形（円・68px・border 3px）を維持し、金属メダルの質感だけ足す：
+   中央の盛り上がり＋内側の二重リング（彫り込み）。状態色（data-mode）は維持 */
 .end-turn-btn {
   position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
   width: 68px; height: 68px; min-height: 68px; border-radius: 50%; z-index: 30;
   padding: 4px; display: flex; align-items: center; justify-content: center;
   text-align: center; font-size: 13px; font-weight: bold; line-height: 1.25;
-  background: radial-gradient(circle at 35% 30%, #3f9161, #2e6b46 70%);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.13) 0 52%, rgba(255,255,255,0) 62%),
+    radial-gradient(circle at 35% 30%, #3f9161, #2e6b46 70%);
   border: 3px solid #57b87c; color: #eafff2;
-  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+  box-shadow:
+    inset 0 0 0 2px rgba(0,0,0,0.35),
+    inset 0 0 0 4px rgba(255,255,255,0.10),
+    inset 0 -6px 10px rgba(0,0,0,0.35),
+    inset 0 4px 7px rgba(255,255,255,0.14),
+    0 4px 14px rgba(0,0,0,0.5);
 }
 .end-turn-btn:disabled { opacity: 0.92; cursor: default; }
 .end-turn-btn[data-mode="cpu"] {
-  background: radial-gradient(circle at 35% 30%, #4a6076, #374958 70%);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.10) 0 52%, rgba(255,255,255,0) 62%),
+    radial-gradient(circle at 35% 30%, #4a6076, #374958 70%);
   border-color: #54687a; color: #cfd9df;
 }
 .end-turn-btn[data-mode="wait"] { border-color: #54687a; color: #b9c6cf; }
 .end-turn-btn[data-mode="need"] {
-  background: radial-gradient(circle at 35% 30%, #c2a437, #8a6d1e 70%);
+  background:
+    radial-gradient(circle at 50% 50%, rgba(255,255,255,0.16) 0 52%, rgba(255,255,255,0) 62%),
+    radial-gradient(circle at 35% 30%, #c2a437, #8a6d1e 70%);
   border-color: #ffd94d; color: #fff8dc;
 }
 .end-turn-btn[data-mode="ready"]:not(:disabled) {
-  box-shadow: 0 0 0 2px rgba(87,184,124,0.5), 0 0 16px rgba(87,184,124,0.55), 0 4px 14px rgba(0,0,0,0.5);
+  box-shadow:
+    inset 0 0 0 2px rgba(0,0,0,0.35),
+    inset 0 0 0 4px rgba(255,255,255,0.10),
+    inset 0 -6px 10px rgba(0,0,0,0.35),
+    inset 0 4px 7px rgba(255,255,255,0.14),
+    0 0 0 2px rgba(87,184,124,0.5), 0 0 16px rgba(87,184,124,0.55), 0 4px 14px rgba(0,0,0,0.5);
 }
 /* ラベルは意図した2行表示にする（UI3-H01：「ターン／終了」
    「相手の／ターン」。内容幅54pxに1行では収まらず意図せぬ折り返しに

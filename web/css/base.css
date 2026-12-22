@@ -4,7 +4,8 @@
 /* あがりカードゲーム 画面スタイル
    リデザイン（ui-redesign-spec.md）：iPhone縦画面ファースト。
    ゾーン順＝ステータスバー／相手／中央／進捗サマリ帯／スペシャル棚／手札／アクションドック。
-   色の役割：橙＝今押せる主要アクション、緑＝上がり・完成、金＝数字。 */
+   色の役割：金縁＋濃い石地＝今押せる主要アクション、緑＝上がり・完成、金＝数字。
+   ボタンの素材感は下の「共通ボタン」のコメント参照。 */
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 /* iOS Safari の自動テキスト拡大（レイアウト幅を広げて見切れの原因になる）を止める */
@@ -24,16 +25,80 @@ body:not([data-screen="screen-setup"]) .app-header { display: none; }
 .screen { padding: 12px 20px 28px; }
 .screen h2 { font-size: 18px }
 
-/* ===== 共通ボタン ===== */
+/* ===== 共通ボタン =====
+   質感（ボタン素材化、先行修正）：平らな単色＋細枠の「Office文書」風をやめ、
+   魔法の決闘盤の世界の素材（石・金属）で作る。役割で質感を分ける：
+   副ボタン＝石地＋銀縁／主ボタン（.primary）＝濃い石地＋金縁／
+   取消（.cancel）＝くすんだ石地＋鈍い縁。寸法（padding・border幅・
+   min-height・border-radius）は従来値のまま変えていない。質感は
+   background の層グラデーション＋石目（repeating-linear-gradient）と
+   box-shadow の内側ライン（彫り込みの二重線・上面の光・下面の影）で作る。
+   ラベルのフォントは Reggae One（ボタン専用。本文・カード文には使わない）。 */
 button {
   font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px;
-  border: 1px solid #6d8595; background: #385263; color: #f2f0e9; cursor: pointer;
-  min-height: 40px;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  border: 1px solid #93a9bc;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #4c6076 0%, #33465a 52%, #27394c 100%);
+  color: #f7f2df; cursor: pointer; min-height: 40px;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    inset 0 -3px 5px rgba(0,0,0,0.35),
+    0 2px 5px rgba(0,0,0,0.40);
 }
-button:hover:not(:disabled) { background: #446478; }
+button:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
+    linear-gradient(180deg, #5a7189 0%, #3d546c 52%, #2f435a 100%);
+  border-color: #aec3d6;
+}
 button:disabled { opacity: 0.45; cursor: default; }
-button.primary { background: #b96a1e; border-color: #d98d3a; }
-button.primary:hover:not(:disabled) { background: #cf7d2a; }
+button.primary {
+  border-color: #d9a83f;
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.16), rgba(255,225,150,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #54432a 0%, #3c2f1c 55%, #2b2113 100%);
+  color: #ffeec2;
+  box-shadow:
+    inset 0 0 0 1px rgba(30,20,4,0.65),
+    inset 0 1px 0 rgba(255,225,150,0.35),
+    inset 0 -3px 5px rgba(0,0,0,0.45),
+    0 2px 8px rgba(0,0,0,0.5);
+}
+button.primary:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.24), rgba(255,225,150,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
+    linear-gradient(180deg, #63502f 0%, #47371f 55%, #33271a 100%);
+  border-color: #eec25e;
+}
+/* 取消系（「やめる」）：主張を落としたくすんだ石地＋鈍い赤灰の縁 */
+button.cancel {
+  border-color: #8d7373;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.02) 2px 4px),
+    linear-gradient(180deg, #57494a 0%, #403638 55%, #2f2729 100%);
+  color: #e8d9d5;
+  box-shadow:
+    inset 0 0 0 1px rgba(20,10,10,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -3px 5px rgba(0,0,0,0.4),
+    0 2px 5px rgba(0,0,0,0.40);
+}
+button.cancel:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.02) 2px 4px),
+    linear-gradient(180deg, #665557 0%, #4a3d3f 55%, #382e30 100%);
+  border-color: #a88989;
+}
 button.big { font-size: 16px; padding: 10px 22px; }
 .row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .hint { color: #b9c6cf; font-size: 13px; margin: 4px 0 0; }
