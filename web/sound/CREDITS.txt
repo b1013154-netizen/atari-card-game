@@ -1,0 +1,5 @@
+Sound credits (all free to use in games):
+- Sound effects: 効果音ラボ (https://soundeffect-lab.info/) — free, commercial use OK, no credit required.
+  tap=決定ボタンを押す1 / draw=カードをめくる / play=カードを台の上に出す / effect=聖魔法 (trimmed to 1.8s for repeated use) / declare=ラッパのファンファーレ / reach=ドラムロール / turnend=決定ボタンを押す3 / win=レベルアップ / lose=クイズ不正解2
+- BGM: 音楽：魔王魂 (https://maou.audio/) — free, commercial use OK.
+  bgm-title=やすらぎの丘（ファンタジー14） / bgm-battle=戦術的構想（ファンタジー12, ループ版）

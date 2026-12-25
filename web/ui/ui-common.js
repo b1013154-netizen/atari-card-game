@@ -49,10 +49,34 @@
     recover:  { mark: '回', label: '回収' },
     points:   { mark: '点', label: '点数' }
   };
+  // 試作バリアント（効果再設計）の系統バッジ。再設計テーブル
+  // （src/data/deck1-simple-redesign.js）の family を、バッジの記号・
+  // 名称・色へ対応づける。再設計マッチ（state.config.simpleFx ===
+  // 'redesign'）でのみ使われ、通常マッチの表示には一切影響しない。
+  var REDESIGN_BADGES = {
+    draw:     { mark: '引', label: '増加',   color: SYSTEM_COLORS.draw },
+    search:   { mark: '探', label: '探索',   color: SYSTEM_COLORS.acquire },
+    exchange: { mark: '換', label: '交換',   color: SYSTEM_COLORS.exchange },
+    recover:  { mark: '回', label: '回収',   color: SYSTEM_COLORS.recover },
+    defense:  { mark: '盾', label: '防御',   color: SYSTEM_COLORS.defense },
+    disrupt:  { mark: '妨', label: '妨害',   color: SYSTEM_COLORS.disrupt }
+  };
+  // そのマッチが効果再設計の試作マッチなら、カードの再設計エントリ
+  // （{family, effect}）を返す。通常マッチでは常に null。
+  function redesignEntryFor(st, name) {
+    if (!st || !st.config || st.config.simpleFx !== 'redesign') return null;
+    var table = window.Agari.simpleRedesign && window.Agari.simpleRedesign[st.config.deckId];
+    return (table && table[name]) || null;
+  }
   function genreBadgeFor(name) {
     if (!V.session) return null;
     var st = V.session.state;
     if (!G.cardEffectFor(st, name)) return null;
+    var re = redesignEntryFor(st, name);
+    if (re) {
+      var rb = REDESIGN_BADGES[re.family];
+      if (rb) return { sys: 'redesign-' + re.family, mark: rb.mark, label: rb.label, color: rb.color };
+    }
     var def = st.deckData.cardEffects[name];
     var sys = def && def.system;
     var g = sys && GENRE_BADGES[sys];
@@ -63,6 +87,67 @@
     if (!V.session) return '#9aa5ad';
     var def = V.session.state.deckData.cardEffects[name];
     return (def && SYSTEM_COLORS[def.system]) || '#9aa5ad';
+  }
+
+  // スペシャルの効果系統（ジャンル）表示（GPT相談2 §3-1・§3-4）。
+  // スペシャルは通常カードと別体系のデータ（src/data/specials.js の
+  // system）を持つため、専用の表で引く。色はカード効果の系統色と
+  // 意味を揃え（引く＝橙、防御＝緑、妨害＝赤、点数＝金…）、スペシャル
+  // 専用系統（探索・逆転・万能）だけを追加色で区別する。
+  var SPECIAL_GENRES = {
+    draw:     { mark: '引', label: 'ドロー', color: '#d98a2b' },
+    search:   { mark: '探', label: '探索',   color: '#3f7fb8' },
+    defense:  { mark: '盾', label: '防御',   color: '#3d9c78' },
+    disrupt:  { mark: '妨', label: '妨害',   color: '#c6503c' },
+    comeback: { mark: '逆', label: '逆転',   color: '#b04a6a' },
+    points:   { mark: '点', label: '点数',   color: '#c2a437' },
+    wild:     { mark: '万', label: '万能',   color: '#7a4fd0' },
+    info:     { mark: '情', label: '情報',   color: '#6f5fc0' },
+    recover:  { mark: '回', label: '回収',   color: '#5da24a' },
+    other:    { mark: '他', label: 'その他', color: '#8a7f63' }
+  };
+  function specialGenreFor(def) {
+    var g = def && SPECIAL_GENRES[def.system];
+    return g ? { sys: def.system, mark: g.mark, label: g.label, color: g.color }
+             : { sys: 'other', mark: '他', label: 'その他', color: '#8a7f63' };
+  }
+
+  // スペシャルカードの部品（GPT相談2 §3-1：効果文チップ形式を廃止し、
+  // 専用スロットに置かれた「実カード」として扱う）。紫・金系の専用枠に
+  // ジャンル共通の仮絵（系統色の絵面＋系統の1文字）を持ち、名前と
+  // 効果文をカード面に載せる。状態は opts で渡す：
+  //   used   … 使用済み（暗転＋「使用済み」スタンプ）
+  //   usable … 今使える（金の縁＋弱い光。棚でのみ意味を持つ）
+  //   large  … 発動演出バナー用の拡大版
+  //   tag    … 'button'（棚用。既定）／'div'（演出表示用）
+  // クラス名 special-chip は高さ帯別圧縮（components.css）が対象に
+  // しているため、カード化後も併記して寸法設計を引き継ぐ。
+  function specialCardEl(def, opts) {
+    opts = opts || {};
+    var genre = specialGenreFor(def);
+    var root = h(opts.tag === 'div' ? 'div' : 'button',
+      'special-chip special-card' +
+      (opts.used ? ' used' : '') +
+      (opts.usable ? ' usable' : ' plain') +
+      (opts.large ? ' sp-large' : ''));
+    if (opts.tag !== 'div') root.type = 'button';
+    var art = h('span', 'sp-art');
+    art.style.setProperty('--spc', genre.color);
+    art.appendChild(h('span', 'sp-art-mark', genre.mark));
+    root.appendChild(art);
+    var main = h('span', 'sp-main');
+    main.appendChild(h('span', 'sp-name', def ? def.name : (opts.fallbackName || '')));
+    // 拡大表示（詳細・発動バナー）では、効果文に「効果」の見出しラベルを
+    // 付けてカード面の体裁にする（手札カード詳細の見出し構成に揃える）
+    if (opts.large) main.appendChild(h('span', 'sp-desc-label', '効果'));
+    main.appendChild(h('span', 'sp-desc', describeEffect(def ? def.effect : null)));
+    root.appendChild(main);
+    var genreTag = h('span', 'sp-genre-tag', genre.label);
+    genreTag.style.color = genre.color;
+    root.appendChild(genreTag);
+    if (opts.used) root.appendChild(h('span', 'sp-used-stamp', '使用済み'));
+    root.title = (def ? def.name : '') + '（' + genre.label + '）';
+    return root;
   }
 
   // 効果オブジェクトの短い説明文
@@ -143,6 +228,8 @@
   V.handSortMode = 'default'; // 手札の表示順：'default' | 'name' | 'pattern'
   V.effectPickId = null;   // 効果モードで1回タップして持ち上げ中のカード（2タップ確定）
   V.effectDenyId = null;   // 効果モードでタップされたが使えないカード（理由をドックに出す。UI-H01）
+  V.explorePickId = null;  // 汎用探索モードで消費候補に持ち上げ中のカード（試作ビルドのみ）
+  V.exploreDenyId = null;  // 汎用探索モードでタップされたが使えないカード（理由をドックに出す）
   V.inspectId = null;      // 通常時に持ち上げて確認中のカード（表示専用）
   V.animEnabled = true;    // カード移動演出のオン/オフ（設定画面のトグル。第2次仕様6-7）
   V.detail = null;         // 詳細パネルの表示対象 {kind:'card',name,owner,instanceId} | {kind:'special',id}
@@ -151,8 +238,11 @@
   V.fxHint = null;         // 演出用：直前アクションの手がかり {actor, type, choice}
   V.dragState = null;      // ドラッグ中の情報 {id, pointerId, startX, startY, active, ghost, area}（P1：document リスナー＋固定レイヤー方式）
   V.suppressClickUntil = 0; // ドラッグ直後のクリック抑止（時刻）
-  V.cpuPlayback = null;    // CPUターンの段階再生の状態 {playback, index, timer}
+  V.cpuPlayback = null;    // CPUターンの段階再生の管理オブジェクト（正本は ui-battle の cpuJob）
   V.cpuFastForward = false; // CPU再生の早送りフラグ（画面タップで立つ）
+  V.modalOpen = false;     // 質問モーダル表示中か（V.busy の導出に使う）
+  V.pauseMenuOpen = false; // 一時停止シート（対戦メニュー）を開いているか
+  V.cpuTurnDeferred = false; // CPUターン開始待ちの間にメニューが開かれ、開始を先送りしたか
   V.wasDeclarable = false; // 宣言可能への遷移検出（カットインバナー用）
   V.declarePulse = false;  // 宣言ボタン発光パルスの対象かどうか
 
@@ -162,10 +252,20 @@
   var SETTINGS_KEY = 'agariUiSettings.v1';
   V.settings = {
     skipConfirm: false,   // 確認を省略（宣言・スペシャル・効果の2段階確認をしない）
-    animation: true,      // カード移動演出
+    animation: true,      // カード移動演出（旧トグル。fxSpeed への移行元として残す）
+    fxSpeed: null,        // 演出速度：'normal' | 'fast' | 'minimal'（再構築 rev.2 §8 の新設設定）
     volume: 0.8,          // 音量 0..1
     muted: false,         // ミュート
-    choiceDraw: true      // 選択ドロー（対戦設定の初期値として保持）
+    choiceDraw: true,     // 選択ドロー（対戦設定の初期値として保持）
+    // 対戦設定の選択保持（2026-12-24 軽微欠陥の修正）：デッキとモード等は
+    // メモリ上の V.selectedDeck とラジオの初期値でしか保持されておらず、
+    // 再読み込み（や、ホームに戻って設定画面を開き直す導線）で初期値の
+    // ランダム／シンプル版に戻って見えた。既存の設定保存に相乗りさせ、
+    // 起動時に復元する。
+    deckId: 'random',     // 対戦設定で選んだデッキ（'random' または deckId）
+    mode: 'simple',       // 'simple' | 'advanced'
+    cpuLevel: 'normal',   // 'weak' | 'normal' | 'strong'
+    length: 'standard'    // 'quick' | 'short' | 'standard'
   };
   (function loadSettings() {
     try {
@@ -177,6 +277,35 @@
       });
     } catch (e) { /* 保存値が壊れていたら既定値で続行 */ }
   })();
+  // 保存済みのデッキ選択を V.selectedDeck へ復元する（ui-setup の
+  // buildDeckCards がこの値を初期選択として描く）。未知の値は既定に倒す
+  if (V.settings.deckId !== 'random' &&
+      !(window.Agari && window.Agari.decks && window.Agari.decks[V.settings.deckId])) {
+    V.settings.deckId = 'random';
+  }
+  V.selectedDeck = V.settings.deckId;
+  // 演出速度の確定（再構築 rev.2 §8）：保存値があればそれを使い、
+  // 無ければ旧トグル（animation=false → 最小限）から移行する。
+  // 端末の reduced-motion が有効で保存値が無い場合は「最小限」を既定にする。
+  (function initFxSpeed() {
+    if (V.settings.fxSpeed !== 'normal' && V.settings.fxSpeed !== 'fast' &&
+        V.settings.fxSpeed !== 'minimal') {
+      if (V.settings.animation === false) {
+        V.settings.fxSpeed = 'minimal';
+      } else if (window.matchMedia &&
+          window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        V.settings.fxSpeed = 'minimal';
+      } else {
+        V.settings.fxSpeed = 'normal';
+      }
+    }
+    V.animEnabled = V.settings.fxSpeed !== 'minimal';
+  })();
+  // 演出の時間倍率（高速=0.5倍）。最小限では fxEnabled() 自体が false になる
+  function fxFactor() {
+    return V.settings.fxSpeed === 'fast' ? 0.5 : 1;
+  }
+  V.fxFactor = fxFactor;
   function saveSettings() {
     try {
       if (window.localStorage) {
@@ -296,7 +425,10 @@
       info.addEventListener('click', function (ev) {
         ev.stopPropagation();
         if (V.showCardDetail) {
-          V.showCardDetail(opts.infoName, { owner: opts.infoOwner != null ? opts.infoOwner : 0 });
+          V.showCardDetail(opts.infoName, {
+            owner: opts.infoOwner != null ? opts.infoOwner : 0,
+            instanceId: opts.infoInstanceId != null ? opts.infoInstanceId : null
+          });
         }
       });
       d.appendChild(info);
@@ -384,7 +516,13 @@
   //   2段にする（UI-H05：従来は画面幅980px超で常に66px固定・1段だったため、
   //   ラック幅が 66×14＋間隔39＝963px に足りないノートPC幅ではみ出していた。
   //   広い画面の利用可能幅は QA 検算どおり「画面幅−432px」が目安）。
-  function rackLayout(avail, n, wide) {
+  // - 上限超過時（overLimit。捨て札選択中など）：2段の寸法は上限時と
+  //   同じ計算だが、内容高が G 区画 156px に対して余白 2px しかなく、
+  //   実ブラウザでは2段目の名前帯が画面下端に張り付いて見切れた
+  //   （再QA 実描画指摘）。超過時のみカードを 46×64 上限に圧縮し、
+  //   内容高 142px（余白14px）を確保する。上限以下（n≦上限）の
+  //   寸法は設計どおり一切変えない。
+  function rackLayout(avail, n, wide, overLimit) {
     var GAP = 3;
     if (n <= 0) {
       return wide ? { rows: [0], cardW: 66, cardH: 92 }
@@ -394,15 +532,25 @@
       var need = 66 * n + GAP * (n - 1);
       if (need <= avail) return { rows: [n], cardW: 66, cardH: 92 };
       var prW = Math.ceil(n / 2);
-      var wW = Math.min(66, Math.floor((avail - GAP * (prW - 1)) / prW));
+      // 2段時はスマホ時と同じ最大寸法（50×70）に留める（再構築 rev.2
+      // §6-8「カードの最大寸法はスマホ時と同じに留める」）。66px の
+      // まま2段にすると 92×2＋段間が G 区画（156px）を超え、2段目の
+      // 名前帯が画面下端で見切れる（再QA 実描画指摘）
+      var wW = Math.min(50, Math.floor((avail - GAP * (prW - 1)) / prW));
+      if (overLimit) wW = Math.min(wW, 46);
       return { rows: [prW, n - prW], cardW: wW, cardH: Math.round(wW * 1.4) };
     }
     if (n <= 7) {
-      var w1 = Math.min(74, Math.floor((avail - GAP * (n - 1)) / n));
-      return { rows: [n], cardW: w1, cardH: Math.round(w1 * 1.4) };
+      // 1段モード＝重なりファン（再構築 rev.2 §6-8）：カードは固定
+      // 74×104px で、見える帯の幅（ピッチ）がタップ幅になる。
+      // pitch = clamp(44, floor((avail−74)/(n−1)), 74)。n=1 は単独中央。
+      var pitch = n <= 1 ? 74
+        : Math.max(44, Math.min(74, Math.floor((avail - 74) / (n - 1))));
+      return { rows: [n], cardW: 74, cardH: 104, fan: true, pitch: pitch };
     }
     var pr = Math.ceil(n / 2);
     var w2 = Math.min(50, Math.floor((avail - GAP * (pr - 1)) / pr));
+    if (overLimit) w2 = Math.min(w2, 46);
     return { rows: [pr, n - pr], cardW: w2, cardH: Math.round(w2 * 1.4) };
   }
 
@@ -413,7 +561,15 @@
     var def = st.deckData.cardEffects[name] || null;
     var resolved = G.cardEffectFor(st, name);
     var simpleNote = '';
-    if (st.config.mode === 'simple' && def) {
+    var re = redesignEntryFor(st, name);
+    if (re) {
+      // 効果再設計（正式採用仕様で本線化済み）：シンプル版の効果は
+      // 再設計テーブルが正本。通常のシンプル版向け注記（「効果なし」
+      // 等）は実態と食い違うため、再設計マッチではこちらに差し替える。
+      var rb = REDESIGN_BADGES[re.family];
+      simpleNote = 'シンプル版の効果は再設計版です（系統：' +
+        (rb ? rb.label : re.family) + '）';
+    } else if (st.config.mode === 'simple' && def) {
       if (def.simple === 'same') {
         simpleNote = 'シンプル版でもそのまま有効';
       } else if (def.simple) {
@@ -431,6 +587,8 @@
   V.h = h;
   V.clear = clear;
   V.artColor = artColor;
+  V.specialGenreFor = specialGenreFor;
+  V.specialCardEl = specialCardEl;
   V.describeEffect = describeEffect;
   V.showScreen = showScreen;
   V.logLine = logLine;
@@ -446,4 +604,6 @@
   V.effectInfoFor = effectInfoFor;
   V.genreBadgeFor = genreBadgeFor;
   V.GENRE_BADGES = GENRE_BADGES;
+  V.redesignEntryFor = redesignEntryFor;
+  V.REDESIGN_BADGES = REDESIGN_BADGES;
 })();

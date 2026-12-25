@@ -97,6 +97,38 @@
       throw ruleError('createMatch: rounds is not a product option; use length ' +
         '(custom rounds are test-only: createMatchForTest)');
     }
+    // 得点構造の差し替えは試作バリアント専用（恒久組み込みではない。
+    // market-proto-spec.md 参照）。製品用APIからは指定できない。
+    if (config.scoring != null) {
+      throw ruleError('createMatch: scoring is a prototype-only option; ' +
+        'use createMatchForTest');
+    }
+    // 全部入り（シンプル版効果の再設計・公開市場・汎用探索）は、正式採用仕様
+    // （simple-full-adoption-spec.md）によりまずデッキ1・シンプル版の標準ルール
+    // として製品化し、2026-12-24 の全デッキ展開（all-decks-redesign-spec.md、
+    // レビュー条件つき承認済み）で全デッキへ広げた。製品用APIの受け付け範囲：
+    // - simpleFx='redesign'：シンプル版のみ・全デッキ（再設計テーブルは
+    //   デッキごとのファイルが正本。上級版の効果は従来のフル効果のまま
+    //   であり、再設計テーブルは上級版に適用しない）。
+    // - market／explore：全デッキ・両モード。
+    // 範囲外の指定（上級版での simpleFx、未知の simpleFx 値）は従来どおり
+    // エラーにする。個別の ON/OFF は設定画面の扱いであり、API は指定された
+    // 設定をそのまま受ける（未指定＝従来ルール）。
+    if (config.simpleFx != null) {
+      var pMode = config.mode || 'simple';
+      if (pMode !== 'simple') {
+        throw ruleError('createMatch: simpleFx is a product option ' +
+          'for simple mode only');
+      }
+      if (config.simpleFx !== 'redesign') {
+        throw ruleError('createMatch: unknown simpleFx ' + config.simpleFx);
+      }
+    }
+    // 正式採用仕様の設計検証用変種（simple-full-adoption-spec.md）も試作専用
+    if (config.fxVariant != null || config.initialHand != null) {
+      throw ruleError('createMatch: fxVariant/initialHand are prototype-only options; ' +
+        'use createMatchForTest');
+    }
     return buildMatch(config, false);
   }
 
@@ -113,6 +145,32 @@
     if (!modeConfig) throw new Error('unknown mode: ' + mode);
     if (config.specials != null) {
       throw ruleError('createMatch: specials cannot be specified here; use setSpecials');
+    }
+    // 再設計テーブルの未ロード・未知の指定は静かに無効化せずエラーにする
+    // （測定条件の取り違えを防ぐため）。製品化後は createMatch 経由の指定にも
+    // 同じ検証を適用する（モード範囲の制限は createMatch 側で行う）。
+    if (config.simpleFx != null) {
+      if (config.simpleFx !== 'redesign') {
+        throw ruleError('createMatch: unknown simpleFx ' + config.simpleFx);
+      }
+      if (!root.Agari.simpleRedesign || !root.Agari.simpleRedesign[deckData.id]) {
+        throw new Error('createMatch: simpleFx redesign table not loaded for ' + deckData.id);
+      }
+    }
+    // 変種テーブル（simple-full-adoption-spec.md の設計検証用）：fxVariant は
+    // simpleFx='redesign' とセットでのみ有効。未知のキーはエラーにする
+    if (allowCustomRounds && config.fxVariant != null) {
+      if (config.simpleFx !== 'redesign') {
+        throw ruleError('createMatchForTest: fxVariant requires simpleFx redesign');
+      }
+      if (!root.Agari.simpleRedesignVariants || !root.Agari.simpleRedesignVariants[config.fxVariant]) {
+        throw new Error('createMatchForTest: unknown fxVariant ' + config.fxVariant);
+      }
+    }
+    if (allowCustomRounds && config.initialHand != null) {
+      if (!Number.isInteger(config.initialHand) || config.initialHand < 1 || config.initialHand > 14) {
+        throw ruleError('createMatchForTest: invalid initialHand ' + config.initialHand);
+      }
     }
     // 入力検証（M-05）：不正なラウンド数と、モード／デッキ別に無効な試合長を拒否する
     var rounds;
@@ -140,7 +198,29 @@
         modeConfig: modeConfig,
         choiceDraw: config.choiceDraw !== false, // プレイヤー設定フラグ（既定ON。spec-v3 #28）
         roundsTotal: rounds,
-        deckId: deckData.id
+        deckId: deckData.id,
+        // 公開市場（market-proto-spec.md）：market=true で公開市場を有効化。
+        // scoring={agariBonus, midRate} の得点構造の差し替えは試作バリアント
+        // 専用（createMatchForTest でのみ指定可）のまま。
+        // 2026-12-24 の製品化（simple-full-adoption-spec.md／ui-rebuild-design.md
+        // §6-10）でデッキ1・シンプル版の製品オプションになり、同日の全デッキ
+        // 展開（all-decks-redesign-spec.md）で全デッキ・両モードへ広げた。
+        market: !!config.market,
+        scoring: allowCustomRounds && config.scoring ? config.scoring : null,
+        // シンプル版効果の再設計と汎用探索（simple-effects-redesign-spec.md）：
+        // simpleFx='redesign' でシンプル版のカード効果を再設計テーブル
+        // （src/data/deckN-simple-redesign.js。デッキごとのファイルが正本）
+        // に差し替え、explore=true で汎用探索アクションを有効化する。
+        // simpleFx はシンプル版のみ、explore は両モードで、createMatch から
+        // 指定できる製品オプション（全デッキ展開済み）。未指定時は現行
+        // ルールと完全に同一の挙動。
+        simpleFx: config.simpleFx ? config.simpleFx : null,
+        explore: !!config.explore,
+        // 設計検証用変種（simple-full-adoption-spec.md）：fxVariant は再設計
+        // テーブルの変種キー、initialHand は初期手札の上書き。どちらも
+        // createMatchForTest 専用で、未指定時は従来どおりの挙動。
+        fxVariant: allowCustomRounds && config.fxVariant ? config.fxVariant : null,
+        initialHand: allowCustomRounds && config.initialHand ? config.initialHand : null
       },
       deckData: deckData,
       rng: R.createRng(config.seed == null ? 1 : config.seed),
@@ -151,6 +231,8 @@
       turnSeq: 0,
       deck: [],
       discardPile: [],
+      market: [],        // 公開市場のインスタンスID（市場有効時のみ使用）
+      marketHistory: [], // 市場の取得履歴 {player, name}（公開情報）
       cards: {},          // instanceId -> カード名
       spentInstances: {}, // このラウンドに完成・効果へ使用済みのインスタンス（ラウンド全体で管理。R-01/Q-16）
       instanceSeq: 0,
@@ -317,10 +399,19 @@
       pl.flags = {};
       pl.knowledge = [];
     }
-    // 配札
-    for (var d = 0; d < deckData.initialHand; d++) {
+    // 配札（試作バリアント：config.initialHand 指定時はそちらを優先）
+    var initialHand = state.config.initialHand || deckData.initialHand;
+    for (var d = 0; d < initialHand; d++) {
       for (var q = 0; q < 2; q++) {
         state.players[q].hand.push(state.deck.pop());
+      }
+    }
+    // 公開市場（試作バリアント）：配札後に山札の上から3枚を公開して場に置く
+    state.market = [];
+    state.marketHistory = [];
+    if (state.config.market) {
+      for (var mi = 0; mi < 3 && state.deck.length > 0; mi++) {
+        state.market.push(state.deck.pop());
       }
     }
     state.firstPlayer = state.round % 2 === 1 ? 0 : 1; // ラウンドごとに入れ替え、第1ラウンドはプレイヤー先手
@@ -1412,6 +1503,12 @@
         if (action.choice === 'mixed' && !state.config.choiceDraw) {
           throw ruleError('draw: choice draw is OFF');
         }
+        // 公開市場ドロー（試作バリアント。market-proto-spec.md 第2-2項）：
+        // 引ける枚数のうち1枚を、市場の公開カードへの置き換えとして定義する。
+        var wantMarket = state.config.market && action.choice === 'market';
+        if (action.choice === 'market' && !state.config.market) {
+          throw ruleError('draw: market is not enabled in this match');
+        }
         var count = 2 + pl.nextDrawBonus + state.pendingDrawDelta[p];
         if (count < 1) count = 1; // 減らされても最低1枚は引ける（spec-v3 第3-3項4）
         // ドロー妨害で1枚しか引けない場合は選択ドローを使えない（2026-12-19 決定）。
@@ -1419,10 +1516,30 @@
         if (wantMixed && count < 2) {
           throw ruleError('draw: choice draw is unavailable when only 1 card is drawn');
         }
+        var marketIdx = -1;
+        if (wantMarket) {
+          if (count < 2) {
+            throw ruleError('draw: market draw is unavailable when only 1 card is drawn');
+          }
+          marketIdx = state.market.indexOf(action.marketCardId);
+          if (marketIdx < 0) throw ruleError('draw: card is not in the market');
+        }
         beginTurn(state, p);
         pl.nextDrawBonus = 0;
         state.pendingDrawDelta[p] = 0;
-        if (wantMixed && state.discardPile.length > 0 && count >= 1) {
+        if (wantMarket) {
+          var takenId = state.market.splice(marketIdx, 1)[0];
+          pl.hand.push(takenId);
+          state.marketHistory.push({ player: p, name: state.cards[takenId] });
+          log(state, '公開市場から「' + state.cards[takenId] + '」を獲得した');
+          drawCards(state, p, count - 1);
+          // 取られた分は即座に山札から補充する。補充自体ではリシャッフルを
+          // 起こさない（山札がちょうど尽きた時は市場が一時的に2枚になる。
+          // 次の通常ドロー側の処理でリシャッフル／流れが従来どおり判定される）
+          if (!state.pendingFlow && state.market.length < 3 && state.deck.length > 0) {
+            state.market.push(state.deck.pop());
+          }
+        } else if (wantMixed && state.discardPile.length > 0 && count >= 1) {
           pl.hand.push(state.discardPile.pop()); // 捨て札の一番上
           drawCards(state, p, count - 1);
         } else {
@@ -1495,20 +1612,37 @@
         var cardName = state.cards[instId];
         var def = state.deckData.cardEffects[cardName];
         if (!def) throw ruleError('cardEffect: no effect defined for ' + cardName);
-        var effect = null;
-        if (state.config.mode === 'simple') {
-          if (def.simple === 'same') effect = def.effect;
-          else if (def.simple) effect = def.simple;
-          else throw ruleError('cardEffect: not available in simple mode');
-        } else {
-          effect = def.effect;
-        }
+        var effect = cardEffectFor(state, cardName);
+        if (!effect) throw ruleError('cardEffect: not available in simple mode');
         moveHandToDiscard(state, p, instId); // 使ったカードは捨てる（使い切り）
         markSpent(state, instId); // 消費済みとしてラウンド全体で管理する（R-01/Q-16）
         pl.effectUsedIds.push(instId); // プレイヤー別の使用記録（H-02）
         state.turnState.cardEffectsUsed++;
         log(state, 'カード効果を使った：' + cardName);
         resolveEffect(state, p, effect, { usedCardName: cardName }, decide);
+        settleNonActiveHandLimit(state, p, decide);
+        if (state.pendingFlow) endRound(state, null);
+        return state;
+      }
+      case 'explore': {
+        // 汎用探索（試作バリアント専用。simple-effects-redesign-spec.md 第4項）：
+        // 任意の手札1枚を消費し、山札の上3枚から1枚を選ぶ。個別カード効果と
+        // 共通の1ターン1回枠（checkEffectFrame の 'card' 枠）を使う。
+        if (!state.config.explore) throw ruleError('explore: not enabled in this match');
+        if (state.phase !== 'action') throw ruleError('explore: not in action phase');
+        checkEffectFrame(state, 'card');
+        var exId = action.cardId;
+        if (pl.hand.indexOf(exId) < 0) throw ruleError('explore: card not in hand');
+        if (isSpentInstance(state, exId)) {
+          throw ruleError('explore: this instance was already used this round');
+        }
+        var exName = state.cards[exId];
+        moveHandToDiscard(state, p, exId); // 使ったカードは捨てる（使い切り）
+        markSpent(state, exId); // 消費済みとしてラウンド全体で管理する（R-01/Q-16）
+        pl.effectUsedIds.push(exId);
+        state.turnState.cardEffectsUsed++;
+        log(state, '汎用探索を使った：' + exName);
+        resolveEffect(state, p, { type: 'peekTake', n: 3 }, { usedCardName: exName }, decide);
         settleNonActiveHandLimit(state, p, decide);
         if (state.pendingFlow) endRound(state, null);
         return state;
@@ -1777,16 +1911,20 @@
     }
     // 4. 小計
     var subtotal = patternSum + pl.roundCardPoints;
+    // 試作バリアント（market-proto-spec.md 第4項）：config.scoring が指定された
+    // 場合だけ基礎ボーナスと途中点倍率を差し替える。未指定時は現行値と同一。
+    var scoring = state.config.scoring;
     if (agariPlayer === p) {
       // 5. 上がりボーナス
-      var bonus = state.deckData.agariBonus;
+      var bonus = scoring && scoring.agariBonus != null ? scoring.agariBonus : state.deckData.agariBonus;
       var baseBonus = bonus;
       if (pl.flags.trophy) bonus *= 2;
       if (pl.flags.ooiri) bonus += Math.floor(baseBonus * 0.3); // 大入り袋：ボーナスの+30%（小数点以下切り捨て）
       return { patternSum: patternSum, subtotal: subtotal, bonus: bonus, total: subtotal + bonus };
     }
-    // 上がれなかった側・流れ時：途中点50%（小数点以下切り捨て）
-    var half = Math.floor(subtotal / 2);
+    // 上がれなかった側・流れ時：途中点（現行は50%。小数点以下切り捨て）
+    var midRate = scoring && scoring.midRate != null ? scoring.midRate : 0.5;
+    var half = Math.floor(subtotal * midRate);
     return { patternSum: patternSum, subtotal: subtotal, bonus: 0, total: half };
   }
 
@@ -2089,10 +2227,24 @@
     return out;
   }
 
+  // そのマッチの設定で実際に有効なカード個別効果を返す（なければ null）。
+  // cardEffectFor（CPU・UI向け）と applyAction の cardEffect 検証で共用する。
   function cardEffectFor(state, cardName) {
     var def = state.deckData.cardEffects[cardName];
     if (!def) return null;
     if (state.config.mode === 'simple') {
+      // 再設計テーブル（simple-effects-redesign-spec.md／正式採用仕様で確定版に
+      // 更新）が指定されたマッチでは、シンプル版の効果はテーブル側を正とする。
+      if (state.config.simpleFx === 'redesign') {
+        var table = root.Agari.simpleRedesign && root.Agari.simpleRedesign[state.config.deckId];
+        // 設計検証用変種（simple-full-adoption-spec.md）：fxVariant 指定時は
+        // 変種テーブルを正とする
+        if (state.config.fxVariant) {
+          table = root.Agari.simpleRedesignVariants && root.Agari.simpleRedesignVariants[state.config.fxVariant];
+        }
+        var entry = table && table[cardName];
+        return entry ? entry.effect : null;
+      }
       if (def.simple === 'same') return def.effect;
       if (def.simple) return def.simple;
       return null;

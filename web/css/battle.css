@@ -1,484 +1,476 @@
-/* css/battle.css ― 対戦画面まわり（レイアウト、ステータスバー、相手帯、中央、手札まわり、スペシャル棚、アクションドック、進捗・ログパネル）。 */
-/* ===== 対戦画面レイアウト（広い画面：2カラム） ===== */
-.game-layout { display: grid; grid-template-columns: minmax(0, 1fr) 350px; gap: 14px; align-items: start; }
-.game-main { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
-/* 全面プレイマット（第2次仕様 S-03 → P4で素材だけ差し替え）：対戦画面全体が
-   魔法の決闘盤（濃紺の石盤＋紫〜シアンの魔法光）で、ゾーンの箱は置かず、
-   要素が盤の上に浮く。石の織り目＋周辺減光は従来手法を踏襲。
-   レイアウト・寸法（padding・border-radius 等）は一切変えていない。 */
-.game-main {
-  position: relative;
-  background:
-    radial-gradient(130% 100% at 50% 0%, rgba(255,255,255,0.06), rgba(255,255,255,0) 55%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.014) 0 2px, rgba(0,0,0,0.014) 2px 4px),
-    radial-gradient(85% 55% at 50% 42%, rgba(122,82,255,0.16), rgba(64,120,255,0.06) 55%, rgba(0,0,0,0) 78%),
-    radial-gradient(120% 95% at 50% 38%, #262a52 0%, #191c3a 52%, #0e1026 100%);
-  border-radius: 14px;
-  box-shadow: inset 0 0 60px rgba(0,0,0,0.45), inset 0 0 6px rgba(0,0,0,0.5);
-  padding: 10px 12px;
-}
-.status-bar { display: flex; gap: 8px; align-items: stretch; }
-.match-bar {
-  flex: 1; background: rgba(8, 10, 26, 0.55); border: 1px solid rgba(255,217,138,0.18);
-  border-radius: 8px; padding: 8px 12px; font-size: 14px;
-  display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; min-width: 0;
-}
-.match-bar .sub-info { color: #dce8dc; font-size: 13px; }
-.log-open { display: none; }
-/* ゾーンは箱を持たず、マットの上の帯として置く */
-.zone { background: transparent; border-radius: 0; padding: 6px 0; }
-.zone-title { font-weight: bold; font-size: 15px; color: #f5efdd; text-shadow: 0 1px 3px rgba(0,0,0,0.6); }
-.zone-status { color: #ffd98a; font-size: 13px; }
-.zone-status.dim { color: #c8d8c8; }
-#opp-specials { color: #c8d8c8; }
-.sub-row { font-size: 13px; color: #cfd9df; margin: 4px 0; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+/* css/battle.css ― 対戦画面（再構築 rev.2：盤型レイアウト）。
+   寸法予算（390×844 基準、§6-1）：A相手64／B進捗プラーク58／C市場壇92／
+   D場（残り・最低240）／E完成帯40／F自分60／G手札ラック156。固定合計470px。
+   圧縮は §6-1 の順序（C→B→A→F）で高さ帯ごとに定義し、場（D）を先に
+   潰さない。旧来の高さ帯別圧縮表（帯ごとに場当たり的に縮める方式）は
+   判断点Hにより破棄し、本ファイルの予算に置き換えた。
+   ボタンは §7 の8系統：1主動作（尖端フレーム）／2通常（ピル）／
+   3目標（紋章カプセル）／4ターン制御（メダリオン）／5ナビ（タイル・
+   アイコン）／6取消・戻る（文字のみ）／7選択タイル／8ステータスチップ。 */
 
-/* ===== リーダー帯（第2次仕様 第3項・第8項） ===== */
-.leader-band { display: flex; gap: 10px; align-items: center; position: relative; }
+/* ===== 対戦画面の骨格 ===== */
+#screen-game { height: 100vh; height: 100dvh; height: 100svh; padding: 0; }
+body[data-screen="screen-game"] { overflow: hidden; }
+.game-layout { height: 100%; }
+.game-main {
+  --crest: 36px;
+  --portrait: 56px;
+  --market-w: 58px;
+  --ps-pic-w: 26px;
+  --ps-pic-h: 34px;
+  --score-fs: 24px;
+  position: relative;
+  height: 100%;
+  max-width: 880px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: 64px 58px 92px minmax(240px, 1fr) 40px 60px 156px;
+  gap: 0;
+  padding: 0 8px;
+  /* 決闘盤の素材（board-bg.webp：スロットを持たない石盤＋彫金枠の
+     テクスチャ。スロット類は各ゾーンの部品側で位置を合わせる）を
+     全面に敷き、緊張感のため薄い減光を1枚重ねる */
+  background:
+    linear-gradient(180deg, rgba(7,9,22,0.14), rgba(7,9,22,0.30)),
+    url('../art/board-bg.webp') center / cover no-repeat,
+    radial-gradient(120% 95% at 50% 38%, #262a52 0%, #191c3a 52%, #0e1026 100%);
+  background-color: #141736;
+  box-shadow: inset 0 0 60px rgba(0,0,0,0.45);
+}
+.game-main > * { min-width: 0; }
+
+/* 圧縮（〜740px級。§6-1 の順序 C→B→A→F）：市場カード 58→50px幅
+   （壇92→82）、プラークの絵 34→28（B 58→50）、肖像 56→52（A 64→60）、
+   F 60→56。合計26pxを確保し、D は約256px を維持する */
+@media (max-height: 740px) {
+  .game-main {
+    --portrait: 52px;
+    --market-w: 50px;
+    --ps-pic-w: 22px;
+    --ps-pic-h: 28px;
+    --score-fs: 20px;
+    grid-template-rows: 60px 50px 82px minmax(240px, 1fr) 40px 56px 156px;
+  }
+}
+/* さらに低い画面（〜700px級）の追加圧縮：同じ順序で各区画を詰め、
+   D の最低240px を守る（設計の圧縮を1段だけ延長。実装メモに記録） */
+@media (max-height: 700px) {
+  .game-main {
+    --portrait: 48px;
+    --market-w: 46px;
+    --ps-pic-h: 26px;
+    grid-template-rows: 56px 46px 78px minmax(0, 1fr) 36px 52px 156px;
+  }
+  .supplies .deck-visual { width: 50px; height: 70px; }
+  .supplies .discard-pile .card { width: 50px; }
+  .end-turn-btn { width: 62px; height: 62px; min-height: 62px; }
+  /* 市場カードが46px幅になる帯では名前帯の内寸が約40pxに減るため、
+     市場名の段階縮小をもう一段深くする（2行になっても帯の内側に
+     収まる寸法。検算は .market-cards の名前帯コメント参照） */
+  .market-cards .card .card-name { font-size: 9px; }
+  .market-cards .card.nl-mid .card-name { font-size: 7.5px; }
+  .market-cards .card.nl-long .card-name { font-size: 6.5px; }
+}
+
+/* ===== 共通の小部品 ===== */
+.zone-title { font-weight: bold; font-size: 15px; color: #f5efdd; text-shadow: 0 1px 3px rgba(0,0,0,0.6); white-space: nowrap; flex: 0 0 auto; }
+.zone-status { color: #ffd98a; font-size: 11px; white-space: nowrap; }
+.leader-name-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .leader-portrait {
-  width: 76px; height: 76px; border-radius: 50%; flex: 0 0 auto; overflow: hidden;
-  border: 3px solid #c9a227; background: #274b63;
-  box-shadow: 0 3px 10px rgba(0,0,0,0.5), inset 0 0 0 2px rgba(0,0,0,0.25);
+  width: var(--portrait); height: var(--portrait); border-radius: 50%; flex: 0 0 auto; overflow: hidden;
+  /* 肖像は金の二重リングのメダリオン（静止画のHUD準拠） */
+  border: 3px solid #c9a227; background: #1b1e42;
+  box-shadow:
+    0 0 0 2px #6e5518,
+    0 0 0 4px rgba(10,10,24,0.65),
+    0 0 14px rgba(140,100,255,0.30),
+    0 3px 10px rgba(0,0,0,0.5),
+    inset 0 0 0 2px rgba(0,0,0,0.25);
   display: flex; align-items: center; justify-content: center;
 }
-.leader-portrait.small { width: 48px; height: 48px; border-width: 2px; }
 .leader-portrait img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.leader-initial { font-size: 30px; font-weight: bold; color: #ffe9a8; }
-.leader-portrait.small .leader-initial { font-size: 20px; }
-/* line-height を明示し、帯の高さを行フォントからの決定的な値にする
-   （QA欠陥1対応：line-height: normal の端末差で帯高が膨らむのを防ぐ。
-   情報2行の高さは (18+12)×1.3＝39px で確定する） */
-.leader-info { flex: 1; min-width: 0; line-height: 1.3; }
-.leader-name-row { display: flex; gap: 12px; align-items: baseline; }
+.leader-initial { font-size: 26px; font-weight: bold; color: #ffe9a8; }
 .leader-score {
-  color: #ffd98a; font-size: 24px; font-weight: bold;
+  /* 得点は肖像に付着するプラーク（石＋金縁）に大きな金数字 */
+  color: #ffd98a; font-size: var(--score-fs); font-weight: bold; line-height: 1.05;
   text-shadow: 0 2px 4px rgba(0,0,0,0.55); white-space: nowrap;
+  background: linear-gradient(180deg, rgba(35,38,77,0.92), rgba(16,18,40,0.94));
+  border: 1px solid rgba(255,217,138,0.5); border-radius: 999px;
+  padding: 0 12px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12);
 }
-/* 相手の反応吹き出し（第2次仕様8-3：控えめな実況型のみ） */
-.leader-bubble {
-  position: absolute; left: 92px; top: -8px; z-index: 5;
-  background: #fdfbef; color: #26313a; border-radius: 10px; padding: 4px 10px;
-  font-size: 12px; font-weight: bold; box-shadow: 0 3px 10px rgba(0,0,0,0.4);
-  white-space: nowrap;
+/* このラウンドの獲得点チップ（系統8）：メインの得点表示はマッチ
+   累計（ラウンド終了時に一括加算される仕様）のため、完成のたびに
+   増えるラウンド内の小計はこちらに常時出す。増えた瞬間だけ跳ねる */
+.round-chip {
+  display: inline-block; font-size: 11px; font-weight: bold; color: #ffe9a8;
+  white-space: nowrap; line-height: 1.5; padding: 0 7px;
+  background: rgba(201,162,39,0.20); border: 1px solid rgba(255,217,138,0.55);
+  border-radius: 999px; text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+.round-chip.bump { animation: roundBump 0.45s ease; }
+@keyframes roundBump {
+  30% { transform: scale(1.16); box-shadow: 0 0 12px rgba(255,217,77,0.85); }
+}
+/* 役完成の紋章スロット（直径36px。§6-1 注記：静止画の約56px から
+   盤の情報密度を優先して縮めた意図的差異） */
+.crest-slots { display: inline-flex; gap: 5px; align-items: center; flex: 0 0 auto; }
+.crest-slot {
+  width: var(--crest); height: var(--crest); border-radius: 50%; overflow: hidden;
+  display: inline-flex; flex: 0 0 auto;
+  background: radial-gradient(circle at 50% 42%, #1d2049, #0a0c20);
+  box-shadow:
+    inset 0 2px 5px rgba(0,0,0,0.85),
+    inset 0 0 0 1px rgba(201,162,39,0.4),
+    0 1px 3px rgba(0,0,0,0.4);
+}
+.crest-slot img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.crest-slot:not(.filled) img { filter: grayscale(1) brightness(0.38); opacity: 0.55; }
+.crest-slot.filled {
+  box-shadow:
+    0 0 9px rgba(255,217,77,0.5),
+    inset 0 0 0 1px rgba(255,217,77,0.75),
+    0 1px 3px rgba(0,0,0,0.4);
+}
+/* 完成数の数値ラベル（feedback3-4）：紋章の色だけでは埋まった数が
+   読み取りづらいため、両者の紋章列に「n/3」を常設する */
+.crest-count {
+  font-size: 11px; font-weight: bold; color: #ffe9a8;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6); white-space: nowrap;
+}
+/* 新しく埋まった紋章のパルス（feedback3-4）：埋まった瞬間の約3秒
+   だけ拡大＋発光を繰り返し、色の変化以外でも気付けるようにする */
+.crest-slot.just-filled { animation: crestJustFilled 0.9s ease-in-out 3; }
+@keyframes crestJustFilled {
+  50% { transform: scale(1.22); box-shadow: 0 0 16px rgba(255,217,77,0.95), inset 0 0 0 2px rgba(255,217,77,0.9); }
 }
 
-/* 相手の手札：裏向きの並び＋枚数バッジ */
-.opp-backs { display: flex; align-items: center; height: 36px; flex: 0 0 auto; }
+/* 直近の完成の常設サマリー帯（feedback3-3）：場（D区画）の上端に
+   重ねるピル。レイアウトの高さは取らない。次の完成かラウンド
+   終了まで残り、完成演出を見逃しても内容を確認できる */
+.completion-note {
+  position: absolute; top: 6px; left: 50%; transform: translateX(-50%);
+  z-index: 12; pointer-events: none;
+  font-size: 13px; font-weight: bold; color: #ffeec2;
+  background: rgba(7,9,22,0.88);
+  border: 1px solid rgba(255,217,138,0.75); border-radius: 999px;
+  padding: 4px 14px; white-space: nowrap;
+  max-width: 94%; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+.completion-note[hidden] { display: none; }
+.completion-note.cpu {
+  color: #ffd2c2; border-color: rgba(255,130,90,0.85);
+}
+
+/* ===== A：相手区画（64px） ===== */
+.zone-a {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  padding: 4px 2px;
+}
+.zone-a .a-info { display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0; line-height: 1.25; }
+/* 相手のスペシャル：肖像の右縁の縦ミニ列（§6-2）。ミニは 14×20px を
+   縦ピッチ8px で重ね（JS が top を inline 指定）、列の占有は高さ52px。
+   残数バッジは最下部のミニに重ねる（R-1：高さ14px の小型チップ） */
+.opp-sp-col { position: relative; flex: 0 0 auto; width: 16px; height: 52px; }
+.sp-mini-back {
+  position: absolute; left: 0; width: 14px; height: 20px; border-radius: 2px;
+  background: url('../art/card-back.webp') center / cover no-repeat, #2a2140;
+  border: 1px solid rgba(154,107,255,0.75);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4), 0 1px 2px rgba(0,0,0,0.4);
+}
+.sp-mini-back.used { filter: grayscale(0.8) brightness(0.45); }
+.osp-count {
+  position: absolute; left: 50%; bottom: -3px; transform: translateX(-50%); z-index: 3;
+  height: 14px; line-height: 14px; padding: 0 4px; border-radius: 999px;
+  background: rgba(10,8,24,0.92); border: 1px solid rgba(154,107,255,0.6);
+  color: #cdbcf0; font-size: 9px; font-weight: bold; white-space: nowrap;
+}
+/* 相手の手札：裏向きスリバー＋枚数バッジ */
+.opp-backs { display: flex; align-items: center; height: 36px; flex: 0 0 auto; margin-left: auto; }
 .back-sliver {
-  width: 16px; height: 36px; margin-left: -7px; border-radius: 3px;
-  background: linear-gradient(135deg, #3d5a78, #2c4258); border: 1px solid #1d2f3f;
+  width: 16px; height: 36px; margin-left: -9px; border-radius: 3px;
+  background: url('../art/card-back.webp') center / cover no-repeat, #23264d;
+  border: 1px solid rgba(201,162,39,0.55);
   box-shadow: 0 1px 3px rgba(0,0,0,0.4);
 }
 .back-sliver:first-child { margin-left: 0; }
 .backs-count {
-  margin-left: 8px; background: #1b2831; color: #ffd98a; font-weight: bold;
+  margin-left: 8px; color: #ffd98a; font-weight: bold;
+  background: linear-gradient(180deg, rgba(35,38,77,0.9), rgba(15,17,40,0.92));
+  border: 1px solid rgba(255,217,138,0.4);
   border-radius: 999px; padding: 2px 9px; font-size: 13px;
 }
+/* 相手の反応吹き出し（控えめな実況型のみ） */
+.leader-bubble {
+  position: absolute; left: 76px; top: -6px; z-index: 5;
+  background: #fdfbef; color: #26313a; border-radius: 10px; padding: 4px 10px;
+  font-size: 12px; font-weight: bold; box-shadow: 0 3px 10px rgba(0,0,0,0.4);
+  white-space: nowrap;
+}
+/* 妨害演出で相手側が揺れる（§8 系統別演出） */
+.zone-a.shake { animation: zoneShake 0.32s ease; }
+@keyframes zoneShake {
+  25% { transform: translateX(-4px); }
+  55% { transform: translateX(4px); }
+  80% { transform: translateX(-2px); }
+}
+/* 防御演出で自分の肖像に盾の光（§8） */
+#my-leader.shield-flash {
+  box-shadow:
+    0 0 0 2px #6e5518, 0 0 0 4px rgba(10,10,24,0.65),
+    0 0 22px rgba(61,156,120,0.85), 0 3px 10px rgba(0,0,0,0.5),
+    inset 0 0 0 2px rgba(0,0,0,0.25);
+}
 
-/* ===== 完成パターンの組（実カードをテーブルに置く。第2次仕様3-1） ===== */
-.completed-strip-wrap { display: flex; gap: 8px; align-items: center; margin-top: 6px; min-width: 0; }
-.strip-label { font-size: 11px; color: #c8d8c8; flex: 0 0 auto; }
-/* 相手のスペシャル残りはリーダー帯から完成ストリップ行の右端へ移設
-   （QA欠陥1対応：リーダー帯の情報行を2行に収め、縦予算を確保するため） */
-.strip-sp { font-size: 11px; color: #c8d8c8; flex: 0 0 auto; white-space: nowrap; }
-.completed-strip {
-  display: flex; gap: 10px; overflow-x: auto; flex: 1; min-width: 0; max-width: 100%;
-  padding: 2px; -webkit-overflow-scrolling: touch; align-items: center; min-height: 40px;
+/* ===== B：進捗プラーク（58px） ===== */
+.progress-summary {
+  display: flex; gap: 7px; align-items: center; width: 100%; height: 100%;
+  /* 盤に刻まれた石プラーク（石＋金のヘアライン）。中身は進捗データの
+     ためフォントは本文のまま */
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, rgba(30,33,70,0.94) 0%, rgba(18,20,46,0.96) 100%);
+  border: 1px solid rgba(201,162,39,0.45); border-radius: 8px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0,0,0,0.45),
+    inset 0 1px 0 rgba(255,255,255,0.12),
+    inset 0 -3px 5px rgba(0,0,0,0.3);
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  text-shadow: none;
+  padding: 4px 10px; overflow: hidden; white-space: nowrap; text-align: left;
 }
-.strip-none { font-size: 12px; color: rgba(240,245,240,0.55); }
-.completed-set {
-  display: flex; align-items: center; gap: 2px; flex: 0 0 auto;
-  background: rgba(0,0,0,0.22); border: 1px solid rgba(255,217,138,0.22);
-  border-radius: 8px; padding: 3px 8px 3px 3px;
+.progress-summary .ps-label { font-size: 12px; color: #b9c6cf; flex: 0 0 auto; }
+.ps-name { font-weight: bold; font-size: 13px; white-space: nowrap; flex: 0 0 auto; color: #f5efdd; }
+.ps-score { color: #ffd98a; font-weight: bold; font-size: 13px; flex: 0 0 auto; }
+.ps-chip {
+  flex: 0 0 auto; border-radius: 999px; padding: 4px 10px; font-size: 12px;
+  line-height: 1.3;
+  /* 系統8（ステータス）：平らな石チップ＋金の細枠 */
+  background: linear-gradient(180deg, rgba(35,38,77,0.92), rgba(15,17,40,0.94));
+  border: 1px solid rgba(201,162,39,0.4); color: #f2f0e9;
 }
-.set-mini {
-  width: 30px; height: 40px; border-radius: 4px; overflow: hidden; flex: 0 0 auto;
-  border: 1px solid #8a7f63; background: #f5efdd; cursor: pointer;
-  display: flex; align-items: center; justify-content: center; position: relative;
+.ps-chip.completable { background: #2e6b46; font-weight: bold; }
+.ps-chip.done { background: #31597e; }
+.ps-chip.reach { background: #8a6d1e; font-weight: bold; box-shadow: 0 0 8px rgba(255,217,77,0.6); }
+.ps-chip.ps-more { background: transparent; border: 1px dashed #565da0; color: #b9c6cf; }
+/* 構成カードのミニ絵：所持＝フルカラー＋金縁、不足＝暗転＋「？」 */
+.ps-pics { display: inline-flex; gap: 3px; align-items: center; flex: 0 0 auto; }
+.ps-pic {
+  position: relative; width: var(--ps-pic-w); height: var(--ps-pic-h); border-radius: 3px;
+  overflow: hidden; border: 1px solid #8a7f63; background: #f5efdd; flex: 0 0 auto;
 }
-.set-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.set-mini .mini-initial { font-size: 13px; font-weight: bold; color: rgba(38,49,58,0.65); }
-/* 代用カードのマーク（UI-H04）：帯は重ね表示で、ミニの高さは変えない */
-.set-mini.sub { border-color: #a33; }
-.set-mini .mini-sub {
-  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
-  background: rgba(163, 51, 51, 0.9); color: #fff;
-  font-size: 8px; line-height: 1.2; text-align: center; padding: 1px 0;
+.ps-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ps-pic.have { border-color: #ffd94d; box-shadow: 0 0 6px rgba(255,217,77,0.45); }
+.ps-pic.miss { border-style: dashed; border-color: #6e6455; }
+.ps-pic.miss img { filter: grayscale(0.8) brightness(0.4); }
+/* リーチ時は不足カードが金の光で点灯し続ける（常時点滅はしない。§8） */
+.ps-pic.miss.reach-lit {
+  border: 2px solid #ffd94d;
+  box-shadow: 0 0 10px rgba(255,217,77,0.8);
 }
-.set-label { font-size: 11px; color: #ffe9a8; margin-left: 5px; white-space: nowrap; }
+.ps-pic-q {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: #ffe9a8; font-weight: bold; font-size: 13px;
+  text-shadow: 0 1px 4px rgba(0,0,0,0.9); pointer-events: none;
+}
 
-/* 中央フィールド：P4で魔法陣の円を背景に敷く（background のみ追加。
-   レイアウト・寸法には影響しない。〜980px では components.css の
-   overflow: hidden で自然に切り取られる） */
-.center-zone {
-  display: flex; flex-direction: column; gap: 10px;
-  background: url('../art/magic-circle.svg') center / auto 96% no-repeat;
+/* ===== C：市場壇（92px） ===== */
+.market-altar {
+  position: relative;
+  /* 壇素材（market-altar.webp：紋章＋3つの窪みを持つ石壇の帯）。
+     窪みの位置は素材実測に基づき、市場カードの絶対配置座標と一致させる
+     （左から 41.5%／60.2%／78.9%。素材の切り出し範囲に対する比率） */
+  background: url('../art/market-altar.webp') center / 100% 100% no-repeat;
+  border-radius: 6px;
 }
-.turn-banner {
-  font-size: 15px; font-weight: bold; text-align: center; border-radius: 6px; padding: 6px 10px;
-  background: #1b2831; color: #cfd9df;
+.market-altar.market-attn { animation: altarAttn 0.7s ease 2; }
+@keyframes altarAttn {
+  50% { filter: brightness(1.35) drop-shadow(0 0 10px rgba(255,217,138,0.6)); }
 }
-.turn-banner.my-turn { background: #2e6b46; color: #eafff2; }
-.turn-banner.cpu-turn { background: #374958; color: #cfd9df; }
-.piles-row { display: flex; gap: 30px; align-items: flex-start; justify-content: center; }
+.market-cards { position: absolute; inset: 0; }
+.market-cards .card {
+  position: absolute; top: 50%; width: var(--market-w);
+  transform: translate(-50%, -50%);
+  box-shadow: 0 3px 8px rgba(0,0,0,0.5);
+}
+.market-cards .card:nth-child(1) { left: 41.5%; }
+.market-cards .card:nth-child(2) { left: 60.2%; }
+.market-cards .card:nth-child(3) { left: 78.9%; }
+.market-cards .card.market-takeable {
+  outline: 2px solid #ffd98a; outline-offset: 1px;
+  box-shadow: 0 0 12px rgba(255,217,138,0.55), 0 3px 8px rgba(0,0,0,0.45);
+  cursor: pointer; transform: translate(-50%, -54%);
+}
+/* 壇のカードの名前帯：58px幅では既定の11pxだと5文字でも折り返して
+   壇からはみ出して見えるため、市場カード専用に一段小さくし、長い
+   名前は nl-mid／nl-long の段階縮小で収める（実描画指摘）。
+   内寸は約52px（58−枠4−padding2）。段階縮小は市場専用閾値
+   （5文字〜／7文字〜。JS側 renderMarket と対）で、デッキ1の
+   全カード名（最長7文字）を1行に収める：5〜6文字＝8px
+   （最大48px）、7文字＝7px（49px）。8文字以上は2行（clamp 2）
+   でもカード高 81px の内側に収まる */
+.market-cards .card .card-name {
+  font-size: 10px; line-height: 1.1; padding: 1px 1px;
+  -webkit-line-clamp: 2;
+}
+.market-cards .card.nl-mid .card-name { font-size: 8px; }
+.market-cards .card.nl-long .card-name { font-size: 7px; }
+/* 閉じた壇（市場なしマッチ）：窪みの上に石の蓋を置き、紋章だけ見せる。
+   レイアウトは市場ありと同じ（§6-3・観点 B-10） */
+.market-lid {
+  position: absolute; left: 29%; right: 1.5%; top: 5%; bottom: 5%;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.07), rgba(255,255,255,0) 45%),
+    linear-gradient(180deg, #23264d, #141736);
+  border: 1px solid rgba(201,162,39,0.5); border-radius: 6px;
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.10);
+  color: #b9c2e8; font-size: 12px; letter-spacing: 0.3em;
+}
+.market-lid img { width: 40px; height: 40px; border-radius: 50%; object-fit: cover; }
+
+/* ===== D：場 ===== */
+.zone-d { position: relative; min-height: 0; }
+.field-circle {
+  position: absolute; left: 50%; top: 50%; z-index: 0;
+  width: min(82%, 330px); aspect-ratio: 1; height: auto;
+  transform: translate(-50%, -50%);
+  opacity: 0.75; pointer-events: none;
+  filter: drop-shadow(0 0 10px rgba(202,166,79,0.25));
+  transition: filter 0.25s ease, opacity 0.25s ease;
+}
+.zone-d.field-lit .field-circle {
+  opacity: 1;
+  filter: drop-shadow(0 0 26px rgba(255,205,90,0.85)) brightness(1.3);
+}
+/* リーチ遷移時の1回だけの弱い脈動（§8。その後はプラークの点灯のみ） */
+.zone-d.field-pulse-once .field-circle { animation: fieldPulseOnce 0.45s ease; }
+@keyframes fieldPulseOnce {
+  40% { filter: drop-shadow(0 0 22px rgba(255,205,90,0.8)) brightness(1.25); opacity: 1; }
+}
+/* ドラッグの受け入れ表示：帯ではなく場全体の発光で示す（§6-6） */
+#drop-zone.drop-ready .field-circle { opacity: 0.95; filter: drop-shadow(0 0 18px rgba(255,217,138,0.6)); }
+#drop-zone.drop-hot .field-circle { opacity: 1; filter: drop-shadow(0 0 30px rgba(255,217,77,0.95)) brightness(1.2); }
+#drop-zone.drop-hot { background: radial-gradient(ellipse 70% 60% at 50% 50%, rgba(255,217,138,0.10), rgba(255,217,138,0) 75%); }
+
+/* スペシャル：左端の縦ソケット列（§6-5）。ソケットは等間隔配置で、
+   場の高さに追随する（ピッチは場の高さから自動で決まる） */
+.sp-sockets {
+  position: absolute; left: 2px; top: 0; bottom: 0; z-index: 6;
+  width: 44px; display: flex; flex-direction: column;
+  justify-content: space-evenly; align-items: center;
+  /* ソケット間の最小間隔 5px（ピッチ下限49px。§6-5）を gap で保証する。
+     space-evenly だけだと場が最低高（240px）のとき間隔が約3.3px まで
+     縮み、下限を割っていた（静的QA 軽微指摘） */
+  gap: 5px;
+}
+.sp-socket {
+  position: relative; width: 44px; height: 44px; min-height: 44px; padding: 0;
+  border-radius: 50%; flex: 0 0 auto;
+  background: radial-gradient(circle at 50% 40%, #262a52, #10122a 78%);
+  border: 2px solid #565d8f;
+  box-shadow:
+    inset 0 3px 7px rgba(0,0,0,0.8),
+    inset 0 0 0 1px rgba(0,0,0,0.5),
+    0 2px 6px rgba(0,0,0,0.45);
+  display: flex; align-items: center; justify-content: center;
+}
+.sp-socket .sp-gem {
+  width: 30px; height: 30px; border-radius: 8px;
+  transform: rotate(45deg);
+  display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(circle at 35% 30%, rgba(255,255,255,0.5), rgba(255,255,255,0) 55%),
+    linear-gradient(180deg, var(--spc, #8a7f63), rgba(10,6,24,0.35));
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35), 0 1px 4px rgba(0,0,0,0.5);
+  color: #fff; font-size: 15px; font-weight: bold;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.7);
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+}
+/* 宝石マークの文字は菱形の中でも正立させる（内側 span が逆回転） */
+.sp-socket .sp-gem-mark { transform: rotate(-45deg); display: inline-block; }
+.sp-socket .sp-socket-name {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+/* 使える：金の縁＋弱い光 */
+.sp-socket.usable {
+  border-color: #ffd98a; cursor: pointer;
+  box-shadow:
+    inset 0 3px 7px rgba(0,0,0,0.8),
+    0 0 0 1px #ffd98a, 0 0 13px rgba(255,217,138,0.5),
+    0 2px 6px rgba(0,0,0,0.45);
+}
+.sp-socket.usable:hover { outline: 2px solid #ffd98a; }
+/* 使用済み：暗転＋斜めの蓋 */
+.sp-socket.used { filter: grayscale(0.5) brightness(0.55); cursor: pointer; }
+.sp-socket.used::after {
+  content: ""; position: absolute; left: 3px; right: 3px; top: 50%;
+  height: 2px; background: rgba(255,179,163,0.85);
+  transform: rotate(-32deg); border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.6);
+}
+.sp-socket.plain { cursor: pointer; }
+
+/* 右端の備品列（§6-4）：山札／捨て札／終了メダリオン。
+   合計 76×3＋間隔10×2＝248px が場の右縁に縦に並ぶ */
+.supplies {
+  position: absolute; right: 2px; top: 50%; z-index: 6;
+  transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 10px;
+  width: 76px;
+}
 .pile { text-align: center; }
-.pile-label { font-size: 12px; color: #dce8dc; margin-bottom: 4px; text-shadow: 0 1px 2px rgba(0,0,0,0.5); }
-/* 山札は「束」の見た目に（第2次仕様3-3）：ずらした層と厚みの影で実物の束らしく */
-.deck-visual { position: relative; width: 66px; height: 92px; margin: 0 auto; }
+.pile-label {
+  display: inline-block; font-size: 10px; color: #ffe9a8; margin-top: 3px;
+  background: rgba(7,9,22,0.82); padding: 0 8px; border-radius: 999px;
+  border: 1px solid rgba(201,162,39,0.35); line-height: 1.7;
+  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
+}
+#deck-pile { cursor: pointer; border-radius: 10px; }
+.deck-visual { position: relative; width: 54px; height: 76px; margin: 0 auto; }
 .deck-stack {
-  position: absolute; inset: 0; border-radius: 8px;
-  /* カード裏面デザイン（web/art/card-back.webp、紺×金の装飾模様）。
-     読み込めない場合は下のグラデーションが残る */
+  position: absolute; inset: 0; border-radius: 7px;
   background:
     url('../art/card-back.webp') center / cover no-repeat,
-    radial-gradient(circle at 50% 42%, rgba(255,233,168,0.28) 0 16%, rgba(255,233,168,0) 17%),
-    repeating-linear-gradient(45deg, #33506b 0 6px, #2c4459 6px 12px);
+    linear-gradient(180deg, #2b2e57, #171a3c);
   border: 2px solid #1d2f3f;
   box-shadow:
     2px 2px 0 #d8d2c0, 3px 3px 0 #a9a28c,
     5px 5px 0 #d8d2c0, 6px 6px 0 #a9a28c,
-    10px 12px 18px rgba(0,0,0,0.45);
+    8px 10px 14px rgba(0,0,0,0.45);
 }
 .deck-visual.deck-empty .deck-stack { opacity: 0.25; box-shadow: none; }
+/* ドロー系効果の演出で山札が光る（§8） */
+.deck-visual.pile-glow .deck-stack {
+  box-shadow:
+    0 0 18px rgba(255,217,138,0.85),
+    2px 2px 0 #d8d2c0, 3px 3px 0 #a9a28c,
+    5px 5px 0 #d8d2c0, 6px 6px 0 #a9a28c;
+}
 .deck-count-badge {
-  position: absolute; right: -10px; top: -10px; z-index: 2;
-  background: #c9a227; color: #26313a; font-weight: bold; font-size: 14px;
-  border-radius: 999px; padding: 2px 9px; border: 2px solid #8a6d1e;
+  position: absolute; right: -9px; top: -9px; z-index: 2;
+  /* 系統8：平らな小チップ（数値は変化時のみ光る作法。ここでは静置） */
+  background: #c9a227; color: #26313a; font-weight: bold; font-size: 12px;
+  border-radius: 999px; padding: 1px 8px; border: 2px solid #8a6d1e;
   box-shadow: 0 2px 6px rgba(0,0,0,0.45);
 }
-.discard-pile .card { width: 78px; box-shadow: 0 3px 8px rgba(0,0,0,0.45); }
-
-/* 進捗サマリ帯（広い画面では右カラム常設のため非表示） */
-.progress-summary { display: none; }
-
-/* プレイヤーゾーン */
-.shelf-row { display: flex; gap: 8px; align-items: center; margin: 2px 0 6px; min-width: 0; }
-.shelf-label { font-size: 12px; color: #b9c6cf; flex: 0 0 auto; }
-.special-shelf {
-  display: flex; gap: 6px; overflow-x: auto; flex: 1; min-width: 0; max-width: 100%; padding: 2px;
-  -webkit-overflow-scrolling: touch;
-}
-.sort-btn { min-height: 40px; font-size: 12px; padding: 4px 12px; margin-left: auto; }
-
-/* ===== カード（絵が主役の枠：絵柄エリア約62%） ===== */
-.card-row { display: flex; flex-wrap: wrap; gap: 7px; }
-.card {
-  width: 66px; aspect-ratio: 5 / 7; border-radius: 8px; overflow: hidden; background: #f5efdd;
-  color: #26313a; border: 2px solid var(--art, #8a7f63); display: flex; flex-direction: column;
-  font-size: 12px; user-select: none; position: relative; flex: 0 0 auto;
-}
-.card .card-art {
-  flex: 0 0 62%; display: flex; align-items: center; justify-content: center;
-  background: #e8e2cf; background: color-mix(in srgb, var(--art, #ccc) 28%, #f5efdd);
-  overflow: hidden;
-}
-.card .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.card .card-art .art-initial { font-size: 19px; font-weight: bold; color: rgba(38,49,58,0.6); }
-.card .card-name {
-  flex: 1; display: flex; align-items: center; justify-content: center;
-  padding: 2px 3px; text-align: center; line-height: 1.2; font-size: 11px;
-  border-top: 3px solid var(--art, #8a7f63); overflow: hidden;
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-}
-.card.back { background: #54687a; border-color: #374958; align-items: center; justify-content: center; color: #cfe0ec; }
-.card.clickable { cursor: pointer; }
-.card.clickable:hover { outline: 3px solid #ffd98a; }
-.card.selected { outline: 3px solid #ff9d45; }
-.card.inspected { outline: 3px solid #ffd98a; }
-.card.declare-hint { outline: 3px solid #3f9161; }
-.card.spent { opacity: 0.45; }
-.card .card-note { font-size: 10px; color: #a33; text-align: center; }
-/* ===== 手札ラック（第2次仕様 第5項）：麻雀牌式に全カードを立てて並べる =====
-   重ね表示＋縦書き名前帯は廃止。カード実寸は ui-battle.js の renderHand() が
-   コンテナ幅から計算して inline で指定する（1段：最大74×104／2段：最大50×70）。
-   ラックは木製レールの見た目にし、カードは立てかけた牌のように影を持つ。 */
-.hand-rack {
-  display: flex; flex-direction: column; gap: 3px;
-  background: linear-gradient(180deg, #6e4b2c, #553a20);
-  border: 1px solid #3c2812; border-radius: 10px;
-  padding: 5px 2px;
-  box-shadow: inset 0 2px 0 rgba(255,255,255,0.18), inset 0 -6px 10px rgba(0,0,0,0.35),
-    0 3px 8px rgba(0,0,0,0.4);
-}
-.rack-row { display: flex; gap: 3px; align-items: flex-end; min-width: 0; }
-.hand-rack .card {
-  box-shadow: 0 2px 5px rgba(0,0,0,0.5);
-  transition: transform 0.12s ease;
-}
-.hand-rack .card:hover { transform: translateY(-4px); }
-.hand-rack .card.selected, .hand-rack .card.inspected { transform: translateY(-8px); }
-.hand-rack .card .card-note {
-  position: absolute; right: 2px; bottom: 2px; z-index: 2;
-  background: rgba(245, 239, 221, 0.9); border-radius: 3px; padding: 0 3px;
-}
-/* ラックの小さいカードの名前帯（第2次仕様5-3、QA欠陥2対応で再設計）。
-   名前帯は固定割合でなく「3行ぶんの実テキスト高を取り、残りを絵に渡す」
-   方式にする。名前帯の高さ＝行数×フォント×行間1.05 ＋ border-top 3px ＋
-   padding 2px（1px×2）。テキスト幅はカード幅−border 4px−padding 4px。
-   収容力の検算（360px幅・14枚＝カード46px→テキスト幅38px）：
-   - 通常名（〜7字）9px：4字/行→最大2行＝18.9px
-   - nl-mid（8〜10字）8px：4字/行→最大3行＝25.2px（最悪ケース）
-   - nl-long（11〜13字）7px：5字/行→最大3行＝22.1px
-   最悪でも名前帯は 25.2＋5＝30.2px で、カード内寸（64pxカードで60px）の
-   半分以下に収まり、絵エリア（29.8px以上）と両立する。390px幅・14枚
-   （カード50px→テキスト幅42px）では mid が2行に減り、long も3行＝22.1px
-   で収まる。全デッキの最長名は13字（オーギュスト・リュミエール）で、
-   3行の上限（long で15字）以内であることをデータで確認済み。 */
-.hand-rack .card .card-art { flex: 1 1 auto; min-height: 0; }
-.hand-rack .card .card-name {
-  flex: 0 0 auto; font-size: 9px; line-height: 1.05; padding: 1px 2px;
-  -webkit-line-clamp: 3;
-}
-.hand-rack .card.nl-mid .card-name { font-size: 8px; }
-.card.nl-long .card-name { font-size: 8px; }
-.hand-rack .card.nl-long .card-name { font-size: 7px; }
-.hand-rack .card.rack-lg:not(.nl-mid):not(.nl-long) .card-name {
-  font-size: 11px; -webkit-line-clamp: 2;
-}
-.mini-card {
-  display: inline-block; background: #f5efdd; color: #26313a; border-radius: 5px;
-  padding: 2px 7px; font-size: 12px; border: 1px solid #8a7f63;
-}
-.mini-card.none { background: transparent; color: #b9c6cf; border-style: dashed; }
-
-/* ===== スペシャル棚 ===== */
-.special-chip {
-  flex: 0 0 auto; display: inline-flex; flex-direction: column; gap: 1px; color: #f2e9ff;
-  /* スペシャルの紫は色の役割として維持し、石の質感だけ重ねる（ボタン素材化）。
-     名前は Reggae One、説明の small は本文フォントに戻す */
-  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
-    linear-gradient(180deg, #5a4480 0%, #4a3566 55%, #3a2952 100%);
-  border: 1px solid #8d6fc0; border-radius: 8px; padding: 5px 10px; font-size: 13px;
-  max-width: 170px; min-height: 48px; justify-content: center; line-height: 1.3;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
-  box-shadow:
-    inset 0 0 0 1px rgba(16,8,32,0.5),
-    inset 0 1px 0 rgba(255,255,255,0.18),
-    inset 0 -3px 5px rgba(0,0,0,0.35),
-    0 2px 5px rgba(0,0,0,0.4);
-}
-.special-chip small {
-  color: #cdbcf0; font-size: 10px; line-height: 1.3;
-  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-}
-.special-chip.usable {
-  cursor: pointer; border-color: #ffd98a;
-  box-shadow:
-    inset 0 0 0 1px rgba(16,8,32,0.5),
-    inset 0 1px 0 rgba(255,255,255,0.18),
-    inset 0 -3px 5px rgba(0,0,0,0.35),
-    0 0 0 1px #ffd98a, 0 0 10px rgba(255,217,138,0.35);
-}
-.special-chip.usable:hover { outline: 3px solid #ffd98a; }
-.special-chip.used { opacity: 0.4; }
-/* UI-H01以降は全チップがタップで詳細を開くため、カーソルも揃える */
-.special-chip.plain { cursor: pointer; }
-
-/* ===== アクションドック ===== */
-.action-dock {
-  background: #243845; border: 1px solid #3c5568; border-radius: 10px;
-  padding: 8px 10px; display: flex; flex-direction: column; gap: 6px;
-}
-.action-bar, .declare-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.declare-bar:empty { display: none; }
-.action-bar button { min-height: 48px; font-size: 15px; flex: 1 1 auto; }
-.action-bar button.primary { flex: 1.4 1 auto; }
-.declare-bar { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; min-width: 0; max-width: 100%; }
-/* 宣言ボタン：上がり・完成の緑（意味色）は維持し、石の質感を重ねる */
-.declare-btn {
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
-    linear-gradient(180deg, #3f7d57 0%, #2e6b46 55%, #245539 100%);
-  border-color: #57b87c; min-height: 48px;
-}
-.declare-btn:hover:not(:disabled) {
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
-    linear-gradient(180deg, #499566 0%, #378154 55%, #2a6143 100%);
-  border-color: #6fc78f;
-}
-.declare-main {
-  flex: 1 0 auto; font-size: 17px; font-weight: bold; min-height: 54px;
-  /* 発光枠（状態表現）は維持し、内側ラインを足す */
-  box-shadow:
-    inset 0 0 0 1px rgba(6,26,14,0.55),
-    inset 0 1px 0 rgba(255,255,255,0.22),
-    inset 0 -3px 5px rgba(0,0,0,0.35),
-    0 0 0 2px #57b87c, 0 4px 16px rgba(46,107,70,0.55);
-}
-.declare-chip { flex: 0 0 auto; font-size: 13px; }
-/* 宣言可能時も主要ボタンは48pxを維持する（仕様条件2）。ドック内の優先順位は
-   宣言主ボタン（.declare-main：54px・上がり色・発光枠）の大きさと色で担保し、
-   他ボタンは文字サイズと透明度だけで一段落とす。 */
-.action-dock.has-declare .action-bar button { min-height: 48px; font-size: 13px; opacity: 0.9; }
-.bar-label { font-size: 13px; color: #b9c6cf; }
-.notice { font-size: 13px; color: #ffd98a; flex-basis: 100%; }
-
-/* ===== サイドパネル／進捗・ログ ===== */
-.panel { background: #2b414f; border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; }
-.panel h3 { margin: 0 0 8px; font-size: 14px; }
-.sheet-head { display: flex; justify-content: space-between; align-items: center; }
-.sheet-head h3 { margin: 0 0 8px; }
-.sheet-close { display: none; }
-.pattern-row { border-top: 1px solid #3c5568; padding: 8px 0; font-size: 14px; }
-.pattern-row:first-of-type { border-top: none; }
-.pattern-row .p-head { display: flex; justify-content: space-between; gap: 8px; }
-.pattern-row .p-name { font-weight: bold; }
-.pattern-row .p-score { color: #ffd98a; white-space: nowrap; }
-.pattern-row .p-cards { color: #cfd9df; font-size: 13px; margin-top: 2px; }
-.pattern-row .p-missing { color: #ffb3a3; }
-.pattern-row .p-have { color: #9fd6a8; }
-.badge { display: inline-block; font-size: 11px; border-radius: 9px; padding: 1px 8px; margin-left: 6px; vertical-align: 1px; }
-.badge.completable { background: #2e6b46; }
-.badge.hard { background: #8a6d1e; }
-.badge.impossible { background: #6e2f2f; }
-.badge.completed { background: #31597e; }
-.breakdown-details { margin-top: 4px; }
-.breakdown-details summary { font-size: 12px; color: #9fc3dd; cursor: pointer; padding: 4px 0; }
-.breakdown { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; color: #cfd9df; }
-.breakdown th, .breakdown td { border: 1px solid #3c5568; padding: 2px 5px; text-align: center; }
-.breakdown th { background: #243845; font-weight: normal; }
-.game-log {
-  height: 260px; overflow-y: auto; font-size: 12px; line-height: 1.55;
-  background: #1b2831; border-radius: 6px; padding: 8px 10px; white-space: pre-wrap;
-}
-.game-log .log-auto { color: #ffd98a; }
-.game-log .log-head { color: #9fc3dd; font-weight: bold; }
-
-/* ===== カード詳細パネル（第2次仕様 第7項） ===== */
-.card { box-shadow: 0 2px 5px rgba(0,0,0,0.35); }
-.card-info-btn {
-  position: absolute; top: 3px; right: 3px; z-index: 3;
-  width: 20px; height: 20px; min-height: 20px; padding: 0;
-  border-radius: 50%; font-size: 11px; font-weight: bold; line-height: 1;
-  background: radial-gradient(circle at 35% 30%, rgba(90,113,137,0.95), rgba(27,40,49,0.95) 75%);
-  color: #ffd98a; border: 1px solid #ffd98a;
-  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 3px rgba(0,0,0,0.5);
-}
-.detail-head { display: flex; gap: 12px; align-items: flex-start; }
-.detail-card { width: 84px; flex: 0 0 auto; }
-.detail-head-info { flex: 1; min-width: 0; }
-.detail-name { font-size: 17px; font-weight: bold; }
-.detail-sec { margin-top: 12px; border-top: 1px solid #3c5568; padding-top: 8px; }
-.detail-sec h4 { margin: 0 0 4px; font-size: 13px; color: #9fc3dd; }
-.detail-sec p { margin: 2px 0; font-size: 14px; }
-.detail-note { font-size: 12px; color: #cdbcf0; }
-.detail-note.warn { color: #ffb3a3; }
-.detail-pattern { padding: 5px 0; border-top: 1px dashed #3c5568; }
-.detail-pattern:first-of-type { border-top: none; }
-.detail-pattern-top { display: flex; justify-content: space-between; gap: 8px; }
-.dp-name { font-weight: bold; }
-.dp-score { color: #ffd98a; white-space: nowrap; }
-.dp-line { font-size: 12px; color: #cfd9df; margin-top: 1px; }
-.detail-counts { font-size: 13px; color: #cfd9df; }
-/* スペシャル詳細内の「使用する」ボタン（UI-H01） */
-.detail-use-btn { width: 100%; min-height: 44px; font-size: 15px; }
-/* スペシャルチップの詳細ボタン */
-.special-chip { position: relative; }
-.chip-info {
-  align-self: flex-end; width: 18px; height: 18px; border-radius: 50%;
-  border: 1px solid #cdbcf0; color: #cdbcf0; font-size: 10px; font-weight: bold;
-  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
-}
-/* 進捗パネルの構成カードチップ */
-.p-chips { display: flex; gap: 5px; flex-wrap: wrap; align-items: center; margin-top: 5px; }
-.p-chips-label { font-size: 11px; color: #9fc3dd; }
-.p-chip {
-  min-height: 30px; padding: 3px 9px; font-size: 12px; border-radius: 999px;
-  background:
-    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
-    linear-gradient(180deg, #4c6076 0%, #385263 55%, #2c4256 100%);
-  border: 1px solid #7d97ac;
-  box-shadow:
-    inset 0 0 0 1px rgba(8,14,20,0.5),
-    inset 0 1px 0 rgba(255,255,255,0.18),
-    0 1px 3px rgba(0,0,0,0.4);
+.supplies .discard-pile .card { width: 54px; box-shadow: 0 3px 8px rgba(0,0,0,0.45); }
+#discard-pile { border-radius: 10px; }
+#discard-pile.drop-hot {
+  outline: 3px solid #ffd94d; outline-offset: 3px;
+  background: rgba(255,217,77,0.10);
 }
 
-/* ===== 演出（第2次仕様 第6項・S-09） ===== */
-#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; }
-.fx-ghost {
-  position: fixed; border-radius: 7px; overflow: hidden; z-index: 80;
-  background: #f5efdd; border: 2px solid #8a7f63;
-  box-shadow: 0 8px 20px rgba(0,0,0,0.55);
-  transition: left 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
-    top 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
-    width 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
-    height 0.38s cubic-bezier(0.25, 0.7, 0.3, 1);
-  display: flex; flex-direction: column;
-}
-.fx-ghost img { flex: 1; width: 100%; min-height: 0; object-fit: cover; display: block; }
-.fx-ghost .ghost-initial {
-  flex: 1; display: flex; align-items: center; justify-content: center;
-  font-size: 20px; font-weight: bold; color: rgba(38,49,58,0.6); background: #e8e2cf;
-}
-.fx-ghost .ghost-name {
-  font-size: 10px; text-align: center; color: #26313a; padding: 1px 2px;
-  white-space: nowrap; overflow: hidden;
-}
-.fx-ghost.back {
-  background:
-    url('../art/card-back.webp') center / cover no-repeat,
-    radial-gradient(circle at 50% 42%, rgba(255,233,168,0.28) 0 16%, rgba(255,233,168,0) 17%),
-    repeating-linear-gradient(45deg, #33506b 0 6px, #2c4459 6px 12px);
-  border-color: #1d2f3f;
-}
-#turn-flash {
-  position: fixed; inset: 0; z-index: 75; pointer-events: none;
-  display: flex; align-items: center; justify-content: center;
-}
-#turn-flash .flash-text {
-  font-size: 32px; font-weight: bold; color: #fff; letter-spacing: 0.08em;
-  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
-  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(10,30,20,0.65) 25%, rgba(10,30,20,0.65) 75%, rgba(0,0,0,0));
-  padding: 12px 72px; opacity: 0;
-}
-#turn-flash.show .flash-text { animation: turnFlashZoom 0.95s ease both; }
-@keyframes turnFlashZoom {
-  0% { opacity: 0; transform: scale(0.85); }
-  15% { opacity: 1; transform: scale(1); }
-  75% { opacity: 1; }
-  100% { opacity: 0; transform: scale(1.02); }
-}
-@media (prefers-reduced-motion: reduce) {
-  #turn-flash.show .flash-text { animation-duration: 0.2s; }
-  .hand-rack .card { transition: none; }
-}
-
-/* ===== UI再設計3：バッジ／丸ボタン／ドラッグ／演出 ===== */
-/* 効果ジャンルバッジ（仕様4項）：カード左上の丸バッジ。色と1文字で
-   ジャンルを区別する。効果が無い（無効な）カードには付かない */
-.genre-badge {
-  position: absolute; top: 3px; left: 3px; z-index: 3;
-  min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px;
-  color: #fff; font-size: 11px; font-weight: bold; line-height: 18px; text-align: center;
-  border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 1px 3px rgba(0,0,0,0.4);
-  pointer-events: none;
-}
-/* 手札枚数チップ「◯/上限」（仕様4項） */
-.hand-count {
-  background: #1b2831; color: #ffd98a; font-weight: bold; border-radius: 999px;
-  padding: 3px 10px; font-size: 13px; white-space: nowrap; flex: 0 0 auto;
-  border: 1px solid rgba(255,217,138,0.35);
-}
-/* ターン終了の丸ボタン（仕様2項）：右端に常駐し、状態表示を兼ねる。
-   相手ターン中は裏返った色で「相手のターン」と出す */
-/* ボタン画像フレーム化：見た目は生成メダリオン画像（btn-round.webp）を
-   ::before の装飾レイヤーで敷く。本体の地と縁は透明にし、border 3px は
-   箱の寸法（68px・内容幅54px）を従来と一致させるため幅だけ残す。
-   画像は高さ112%で敷き、宝石面（画像の暗色円≒直径420/605）が約54px
-   になってラベル（最大4字×13px≒52px）が収まるようにする。左右の
-   はみ出し（約10px）はボタン自体の right 余白（12px）の内側に収まる。
+/* ターン終了メダリオン（系統4：丸メダリオン。盤の右縁だけに置く）。
+   見た目は生成メダリオン画像（btn-round.webp）を ::before で敷く。
    状態（data-mode）は画像への filter と文字色で表す：ready＝緑の発光、
-   need＝金の発光、cpu＝減彩＋暗転、wait＝控えめな減彩。 */
+   need＝金の発光、cpu＝減彩＋暗転、wait＝控えめな減彩 */
 .end-turn-btn {
-  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
-  width: 68px; height: 68px; min-height: 68px; border-radius: 50%; z-index: 30;
+  position: relative;
+  width: 68px; height: 68px; min-height: 68px; border-radius: 50%; z-index: 7;
   padding: 4px; display: flex; align-items: center; justify-content: center;
   text-align: center; font-size: 13px; font-weight: bold; line-height: 1.25;
   background: none; border: 3px solid transparent; color: #eafff2;
@@ -509,95 +501,604 @@
   filter: brightness(1.05) drop-shadow(0 0 10px rgba(87,184,124,0.6)) drop-shadow(0 4px 10px rgba(0,0,0,0.5));
 }
 .end-turn-btn:active:not(:disabled) .et-label { transform: translateY(1px); }
-/* ベースの button:hover 背景（石グラデーション）が、半透明の宝石面の
-   裏に透けて見えないようにする */
 .end-turn-btn:hover:not(:disabled) { background: none; }
-/* 小画面（ボタン60px・right 8px）でははみ出しを余白の内側に収める */
-@media (max-width: 980px) {
-  .end-turn-btn::before { height: 106%; }
-}
-/* ラベルは意図した2行表示にする（UI3-H01：「ターン／終了」
-   「相手の／ターン」。内容幅54pxに1行では収まらず意図せぬ折り返しに
-   なっていたため、行ごとに span を分け、行として組む）。
-   textContent は行 span の連結になるため、従来の文字列とも一致する */
 .et-label { display: block; }
 .et-line { display: block; }
-/* PC幅（981px〜）では中央ゾーンを終了ボタンの包含ブロックにし、
-   ボタンを「中央フィールドの右端・縦中央」に固定する（UI3-H01）。
-   従来は .game-main 全体の50%に置かれ、カラム高720〜840pxでは
-   プレイヤー側リーダー帯（並び替えボタンの行）に落ちて重なっていた。
-   〜980px では .center-zone は static のまま（このルールは適用され
-   ない）で、ボタンは従来どおり .game-main を基準に浮く。絶対配置の
-   子は包含ブロックでない祖先の overflow では切り取られないため、
-   .center-zone の overflow: hidden（〜980px）にも影響されない */
-@media (min-width: 981px) {
-  .center-zone { position: relative; }
+/* ターン交代時の回転（§8：200ms目安） */
+.end-turn-btn.et-spin .et-label { animation: etSpin 0.28s ease; }
+@keyframes etSpin {
+  0% { transform: rotateY(0deg); }
+  100% { transform: rotateY(360deg); }
 }
-/* ドラッグ（仕様2項） */
-.card.draggable { touch-action: none; cursor: grab; }
-.drag-ghost {
-  position: fixed; z-index: 90; pointer-events: none; opacity: 0.92;
-  transform: rotate(-3deg) scale(1.05); box-shadow: 0 14px 30px rgba(0,0,0,0.6);
+
+/* 完成演出のステージ表示（役名＋得点。§8 の②③） */
+#field-stage {
+  position: absolute; left: 50%; top: 46%; z-index: 20;
+  transform: translate(-50%, -50%);
+  text-align: center; pointer-events: none;
 }
-#drop-zone { border-radius: 12px; }
-#drop-zone.drop-ready { outline: 3px dashed rgba(255,217,138,0.55); outline-offset: -4px; }
-#drop-zone.drop-hot { outline: 3px solid #ffd94d; outline-offset: -4px; background: rgba(255,217,138,0.07); }
-/* 長押しコールアウト／画像のネイティブドラッグ抑止（P1/F-01・調査A-2）：
-   iOS でカード絵を長押しするとコールアウトが出て pointercancel が
-   飛び、ドラッグが無言で中断されることがあるため */
-.card { -webkit-touch-callout: none; }
+#field-stage .fs-name {
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  font-size: 30px; color: #ffd94d; letter-spacing: 0.06em;
+  text-shadow: 0 0 18px rgba(255,180,0,0.65), 0 3px 8px rgba(0,0,0,0.85);
+  white-space: nowrap;
+}
+#field-stage .fs-score {
+  font-size: 20px; font-weight: bold; color: #ffeec2;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.85);
+}
+#field-stage.show .fs-name { animation: stagePop 0.3s ease both; }
+@keyframes stagePop {
+  0% { opacity: 0; transform: scale(0.7); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+/* 文脈アクション（§6-6：ドック廃止。場の下端に浮き、レイアウトの
+   高さは取らない）。系統2ピルは同時表示2つまで（JS側で出し分ける） */
+.context-actions {
+  position: absolute; left: 50%; bottom: 4px; z-index: 15;
+  transform: translateX(-50%);
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+  width: max-content; max-width: 94%;
+  pointer-events: none;
+}
+.context-actions > * { pointer-events: auto; }
+.action-bar, .declare-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: center; }
+.declare-bar:empty, .action-bar:empty { display: none; }
+/* 系統2：通常アクション＝ピル（両端が完全な半円、金属の細縁のみ） */
+.action-bar button {
+  border-radius: 999px; min-height: 44px; font-size: 15px;
+  padding: 0 20px; flex: 0 1 auto;
+  border: 1px solid #9aa1cf;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.15), rgba(255,255,255,0) 45%),
+    linear-gradient(180deg, #3b4076 0%, #282c56 55%, #1c1f42 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    0 3px 10px rgba(0,0,0,0.5);
+}
+.action-bar button.primary {
+  border-color: #d9a83f; color: #ffeec2;
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.18), rgba(255,225,150,0) 45%),
+    linear-gradient(180deg, #54432a 0%, #3c2f1c 55%, #2b2113 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(30,20,4,0.65),
+    inset 0 1px 0 rgba(255,225,150,0.35),
+    0 0 10px rgba(255,190,80,0.30),
+    0 3px 10px rgba(0,0,0,0.5);
+}
+/* 系統6：取消＝形を持たない文字のみ */
+.action-bar button.cancel {
+  background: none; border: none; box-shadow: none;
+  color: #cfd6f5; font-size: 14px; min-height: 44px; padding: 0 10px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.action-bar button.cancel:hover:not(:disabled) { background: none; color: #fff; }
+.bar-label {
+  font-size: 13px; color: #e8e2ff;
+  background: rgba(7,9,22,0.82); padding: 3px 12px; border-radius: 999px;
+  border: 1px solid rgba(201,162,39,0.35);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.7);
+  max-width: 92vw; text-align: center;
+}
+.notice {
+  font-size: 13px; color: #ffd98a; flex-basis: 100%; text-align: center;
+  background: rgba(7,9,22,0.82); padding: 3px 12px; border-radius: 999px;
+}
+.sel-label { color: #ffe9a8; font-weight: bold; }
+.discard-status { color: #ffd98a; }
+/* 系統3：目標アクション＝左端に紋章円を持つカプセル（緑＋金縁）。
+   出現時は 400ms の拡大＋発光で現れ、その後は静かな光に落ち着く */
+.declare-btn {
+  position: relative;
+  border-radius: 999px; min-height: 48px;
+  padding: 0 20px 0 52px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, #3f7d57 0%, #2e6b46 55%, #245539 100%);
+  border: 1px solid #57b87c; color: #eafff2;
+}
+.declare-btn::before {
+  content: ""; position: absolute; left: 5px; top: 50%;
+  width: 40px; height: 40px; border-radius: 50%;
+  transform: translateY(-50%);
+  background: url('../art/crest.webp') center / cover no-repeat;
+  box-shadow: 0 0 0 2px rgba(255,217,77,0.65), 0 2px 6px rgba(0,0,0,0.5);
+}
+.declare-btn:hover:not(:disabled) {
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 42%),
+    linear-gradient(180deg, #499566 0%, #378154 55%, #2a6143 100%);
+  border-color: #6fc78f;
+}
+.declare-main {
+  flex: 0 1 auto; font-size: 17px; font-weight: bold; min-height: 56px;
+  box-shadow:
+    inset 0 0 0 1px rgba(6,26,14,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.22),
+    0 0 0 2px #57b87c, 0 4px 16px rgba(46,107,70,0.55);
+  animation: declareIn 0.4s ease both;
+}
+@keyframes declareIn {
+  0% { transform: scale(0.85); filter: brightness(1.6); }
+  100% { transform: scale(1); filter: brightness(1); }
+}
+.declare-chip { flex: 0 0 auto; font-size: 13px; min-height: 44px; padding-left: 46px; }
+.declare-chip::before { width: 32px; height: 32px; }
+.declare-main.declare-pulse { animation: declarePulse 0.9s ease-in-out 3; }
+@keyframes declarePulse {
+  50% { box-shadow: 0 0 0 4px #ffd94d, 0 0 26px rgba(255,217,77,0.85); }
+}
+
+/* ===== E：自分の完成帯（40px） ===== */
+.zone-e {
+  display: flex; align-items: center; gap: 10px; overflow: hidden;
+  padding: 2px;
+}
+.completed-strip {
+  display: flex; gap: 0; align-items: center; flex: 1; min-width: 0;
+  overflow: visible; padding: 0;
+}
+.strip-none { font-size: 12px; color: rgba(240,245,240,0.55); }
+.completed-set {
+  display: flex; align-items: center; gap: 2px; flex: 0 0 auto;
+  background: linear-gradient(180deg, rgba(35,38,77,0.75), rgba(14,16,38,0.8));
+  border: 1px solid rgba(255,217,138,0.4);
+  box-shadow: inset 0 0 0 1px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.08);
+  border-radius: 8px; padding: 2px 7px 2px 2px;
+}
+/* 完成帯は横スクロールせず、役ごとのミニ束を重ねて圧縮する（§6-1 E） */
+.completed-set + .completed-set { margin-left: -8px; }
+.set-mini {
+  width: 24px; height: 32px; border-radius: 3px; overflow: hidden; flex: 0 0 auto;
+  border: 1px solid #8a7f63; background: #f5efdd; cursor: pointer;
+  display: flex; align-items: center; justify-content: center; position: relative;
+}
+.set-mini + .set-mini { margin-left: -9px; }
+.set-mini img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.set-mini .mini-initial { font-size: 11px; font-weight: bold; color: rgba(38,49,58,0.65); }
+.set-mini.sub { border-color: #a33; }
+.set-mini .mini-sub {
+  position: absolute; left: 0; right: 0; bottom: 0; z-index: 2;
+  background: rgba(163, 51, 51, 0.9); color: #fff;
+  font-size: 8px; line-height: 1.2; text-align: center; padding: 1px 0;
+}
+.set-label { font-size: 11px; color: #ffe9a8; margin-left: 5px; white-space: nowrap; font-weight: bold; }
+
+/* ===== F：自分区画（60px） ===== */
+.zone-f {
+  position: relative; display: flex; align-items: center; gap: 8px;
+  padding: 2px; overflow: visible;
+}
+/* 自分肖像は手札ラックに約12px重なる（§6-1 F） */
+.zone-f .leader-portrait { transform: translateY(8px); z-index: 3; }
+.zone-f .f-info { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; line-height: 1.25; }
+.f-sub { display: flex; gap: 6px; align-items: center; min-width: 0; }
+/* 手札枚数チップ（系統8）。上限超過時は警告色 */
+.hand-count {
+  background: linear-gradient(180deg, rgba(35,38,77,0.9), rgba(15,17,40,0.92));
+  color: #ffd98a; font-weight: bold; border-radius: 999px;
+  padding: 2px 9px; font-size: 12px; white-space: nowrap; flex: 0 0 auto;
+  border: 1px solid rgba(255,217,138,0.45); box-shadow: none;
+  height: 22px; line-height: 18px;
+}
+.hand-count.over { color: #ffb3a3; border-color: rgba(255,120,90,0.75); }
+/* マッチ情報の統合バッジ（系統8。B-02 の統合先） */
+.match-badge {
+  background: linear-gradient(180deg, rgba(35,38,77,0.9), rgba(15,17,40,0.92));
+  color: #dce8dc; border-radius: 999px; padding: 2px 9px; font-size: 12px;
+  white-space: nowrap; flex: 0 0 auto;
+  border: 1px solid rgba(201,162,39,0.4);
+  height: 22px; line-height: 18px;
+}
+/* 系統5アイコン（表示28px・タップ範囲44×44px） */
+.f-icons { margin-left: auto; display: flex; gap: 2px; flex: 0 0 auto; }
+.sys5-icon {
+  width: 44px; height: 44px; min-height: 44px; padding: 0;
+  background: none; border: none; box-shadow: none; border-radius: 8px;
+  color: #ffd98a; display: flex; flex-direction: column;
+  align-items: center; justify-content: center; gap: 0;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.8);
+}
+.sys5-icon:hover:not(:disabled) { background: rgba(255,217,138,0.10); }
+.sys5-icon .sort-glyph, .sys5-icon .log-glyph, .sys5-icon .menu-glyph { font-size: 19px; line-height: 1; }
+.sys5-icon .sort-mode, .sys5-icon .log-name, .sys5-icon .menu-name { font-size: 9px; color: #b9c2e8; line-height: 1.2; }
+
+/* ===== G：手札ラック（156px。盤に彫り込まれた溝） ===== */
+.hand-rack {
+  display: flex; flex-direction: column; justify-content: center; gap: 4px;
+  /* 石盤に刻まれた手札置き場：濃紺の石＋彫り込みの影（内影8px以上）
+     ＋金の細線＋下端の厚み（§6-8） */
+  background:
+    linear-gradient(180deg, #141736, #0a0c20);
+  border: 1px solid rgba(201,162,39,0.45); border-radius: 10px 10px 0 0;
+  /* 上下余白は 4px：2段最大（70×2＋段間4＝144px）＋余白8＋枠2 が
+     G 区画 156px の内側に収まる寸法にする（§6-8 の段エリア前提） */
+  padding: 4px 2px;
+  box-shadow:
+    inset 0 8px 16px rgba(0,0,0,0.85),
+    inset 0 -3px 0 rgba(255,233,168,0.13),
+    inset 0 0 0 1px rgba(0,0,0,0.5),
+    0 3px 8px rgba(0,0,0,0.4);
+}
+.rack-row { display: flex; gap: 3px; align-items: flex-end; min-width: 0; }
+.rack-row.fan-row { justify-content: center; align-items: flex-end; }
+.hand-rack .card {
+  box-shadow: 0 3px 0 rgba(5,6,15,0.55), 0 7px 12px rgba(0,0,0,0.55);
+  transition: transform 0.12s ease;
+}
+.hand-rack .card:hover { transform: translateY(-4px); }
+.hand-rack .card.selected, .hand-rack .card.inspected { transform: translateY(-8px); }
+/* 選択中のカードは10px持ち上がり最前面に出る（§6-8）。持ち上がりは
+   F 区画の下端に重なるが、F の操作系には重ならない（ラック側の重なり） */
+.hand-rack .card.fan-front { transform: translateY(-10px); }
+.hand-rack .card .card-note {
+  position: absolute; right: 2px; bottom: 2px; z-index: 2;
+  background: rgba(245, 239, 221, 0.9); border-radius: 3px; padding: 0 3px;
+}
+/* ラックのカードの名前帯（第2次仕様5-3の検算を継承）：
+   名前帯の高さ＝行数×フォント×行間1.05＋border-top 3px＋padding。
+   1段ファン（74×104）では名前は見える帯の範囲で常時読め、最前面の
+   カードは名前全体が保証される。2段では折り返し＋縮小（下限8px） */
+.hand-rack .card .card-art { flex: 1 1 auto; min-height: 0; }
+.hand-rack .card .card-name {
+  flex: 0 0 auto; font-size: 9px; line-height: 1.05; padding: 1px 2px;
+  -webkit-line-clamp: 3;
+}
+.hand-rack .card.nl-mid .card-name { font-size: 8px; }
+.card.nl-long .card-name { font-size: 8px; }
+.hand-rack .card.nl-long .card-name { font-size: 7px; }
+.hand-rack .card.rack-lg:not(.nl-mid):not(.nl-long) .card-name {
+  font-size: 11px; -webkit-line-clamp: 2;
+}
+
+/* ===== カード（絵が主役の枠：絵柄エリア約62%） ===== */
+.card-row { display: flex; flex-wrap: wrap; gap: 7px; }
+.card {
+  width: 66px; aspect-ratio: 5 / 7; border-radius: 8px; overflow: hidden; background: #f5efdd;
+  color: #26313a; border: 2px solid var(--art, #8a7f63); display: flex; flex-direction: column;
+  font-size: 12px; user-select: none; position: relative; flex: 0 0 auto;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.35);
+  -webkit-touch-callout: none;
+}
+.card .card-art {
+  flex: 0 0 62%; display: flex; align-items: center; justify-content: center;
+  background: #e8e2cf; background: color-mix(in srgb, var(--art, #ccc) 28%, #f5efdd);
+  overflow: hidden;
+}
+.card .card-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.card .card-art .art-initial { font-size: 19px; font-weight: bold; color: rgba(38,49,58,0.6); }
+.card .card-name {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  padding: 2px 3px; text-align: center; line-height: 1.2; font-size: 11px;
+  border-top: 3px solid var(--art, #8a7f63); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+}
+.card.back {
+  background: url('../art/card-back.webp') center / cover no-repeat, #23264d;
+  border-color: rgba(201,162,39,0.55); align-items: center; justify-content: center; color: #cfe0ec;
+}
+.card.clickable { cursor: pointer; }
+.card.clickable:hover { outline: 3px solid #ffd98a; }
+.card.selected { outline: 3px solid #ff9d45; }
+.card.inspected { outline: 3px solid #ffd98a; }
+.card.declare-hint { outline: 3px solid #3f9161; }
+.card.spent { opacity: 0.45; }
+.card .card-note { font-size: 10px; color: #a33; text-align: center; }
 .card img, .set-mini img { -webkit-user-drag: none; }
-/* ドラッグ専用レイヤー（P1/F-01）：対戦画面の再描画では作り直されない
-   固定要素。ゴーストはこの中に出し、キャプチャもここに取る */
-#drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 95; }
-/* ドラッグ中だけ出す広いドロップ領域（P1/F-02）：中央ゾーン（画面の
-   約2割）だけでは狭いため、ドラッグ中は画面の約32%まで広げた領域を
-   明示する。位置と大きさはドラッグ開始時に JS が inline style で決める */
-#drop-area {
-  position: fixed; z-index: 40; pointer-events: none;
-  border: 3px dashed rgba(255,217,138,0.85); border-radius: 16px;
-  background: rgba(16, 30, 44, 0.45);
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 6px; text-align: center;
+.card.draggable { touch-action: none; cursor: grab; }
+/* 効果ジャンルバッジ：カード左上の丸バッジ（系統色＋1文字） */
+.genre-badge {
+  position: absolute; top: 3px; left: 3px; z-index: 3;
+  min-width: 18px; height: 18px; padding: 0 3px; border-radius: 9px;
+  color: #fff; font-size: 11px; font-weight: bold; line-height: 18px; text-align: center;
+  border: 1px solid rgba(255,255,255,0.65); box-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  pointer-events: none;
 }
-#drop-area[hidden] { display: none; }
-#drop-area .drop-area-label {
-  font-size: 20px; font-weight: bold; color: #ffe9a8;
-  text-shadow: 0 2px 6px rgba(0,0,0,0.75);
-}
-#drop-area .drop-area-sub {
-  font-size: 12px; color: #dfe9ef; text-shadow: 0 1px 4px rgba(0,0,0,0.75);
-}
-#drop-area.hot {
-  border-style: solid; border-color: #ffd94d;
-  background: rgba(255,217,138,0.16);
-  box-shadow: inset 0 0 28px rgba(255,217,77,0.45);
-}
-/* リーチの発光（仕様3項） */
+/* リーチの発光：常時点滅はせず、静かな金の輪郭で示す（§8） */
 .card.reach-glow {
-  box-shadow: 0 0 0 2px #ffd94d, 0 0 12px rgba(255,217,77,0.75);
-  animation: reachPulse 1.2s ease-in-out infinite;
+  box-shadow: 0 0 0 2px #ffd94d, 0 0 12px rgba(255,217,77,0.65);
 }
-@keyframes reachPulse {
-  50% { box-shadow: 0 0 0 2px #ffd94d, 0 0 20px rgba(255,217,77,0.95); }
+.card.discard-target { outline: 2px dashed rgba(255,217,138,0.8); outline-offset: -2px; }
+.card.discard-target.selected { outline: 3px solid #ff9d45; }
+.mini-card {
+  display: inline-block; background: #f5efdd; color: #26313a; border-radius: 5px;
+  padding: 2px 7px; font-size: 12px; border: 1px solid #8a7f63;
 }
+.mini-card.none {
+  background: rgba(7,9,22,0.82); color: #e8e2ff;
+  border: 1px dashed rgba(201,162,39,0.5);
+}
+
+/* ===== スペシャルの実カード（詳細・演出用。紫金枠の横型カード） =====
+   盤上の常設表示はソケット（§6-5）に移行した。実カード面は詳細の
+   先頭と発動演出バナーで拡大表示するために使う */
+.special-chip.special-card {
+  position: relative; flex: 0 0 auto; display: inline-flex; align-items: stretch;
+  width: 176px; max-width: 176px; min-height: 48px; padding: 0;
+  border-radius: 8px; overflow: hidden; text-align: left; color: #f2e9ff;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  background: linear-gradient(180deg, #4c3870 0%, #372a56 55%, #271d42 100%);
+  border: 2px solid #8d6fc0;
+  box-shadow:
+    inset 0 0 0 1px rgba(16,8,32,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 2px 6px rgba(0,0,0,0.45);
+  text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+  overflow-wrap: anywhere;
+}
+.special-card .sp-art {
+  flex: 0 0 42px; display: flex; align-items: center; justify-content: center;
+  background:
+    radial-gradient(circle at 50% 36%, rgba(255,255,255,0.35), rgba(255,255,255,0) 62%),
+    linear-gradient(180deg, var(--spc, #8a7f63), rgba(10,6,24,0.45));
+  border-right: 1px solid rgba(255,217,138,0.55);
+}
+.special-card .sp-art-mark {
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  font-size: 20px; color: #ffffff; text-shadow: 0 1px 3px rgba(0,0,0,0.65);
+}
+.special-card .sp-main {
+  flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column;
+  justify-content: center; gap: 1px; padding: 3px 8px 3px 7px;
+}
+.special-card .sp-name {
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  font-size: 13px; color: #ffe9a8; line-height: 1.25;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.special-card .sp-desc {
+  color: #cdbcf0; font-size: 10px; line-height: 1.3;
+  min-width: 0; overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.special-card .sp-genre-tag {
+  position: absolute; top: 3px; right: 5px; font-size: 8px; font-weight: bold;
+  letter-spacing: 0.06em; opacity: 0.95; pointer-events: none;
+}
+.special-card.usable {
+  cursor: pointer; border-color: #ffd98a;
+  box-shadow:
+    inset 0 0 0 1px rgba(16,8,32,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.16),
+    0 0 0 1px #ffd98a, 0 0 12px rgba(255,217,138,0.4),
+    0 2px 6px rgba(0,0,0,0.45);
+}
+.special-card.usable:hover { outline: 3px solid #ffd98a; }
+.special-card.used { filter: grayscale(0.45) brightness(0.6); cursor: pointer; }
+.special-card .sp-used-stamp {
+  position: absolute; right: 4px; bottom: 4px; padding: 1px 6px;
+  border-radius: 999px; font-size: 9px; font-weight: bold;
+  background: rgba(20,8,8,0.88); color: #ffb3a3;
+  border: 1px solid rgba(255,179,163,0.55); pointer-events: none;
+}
+.special-card.plain { cursor: pointer; }
+.special-card.sp-large {
+  width: 264px; max-width: 86vw; min-height: 148px; border-radius: 12px;
+  border: 3px solid #d9a83f; flex: none;
+  /* 実カードの額縁：紫の地＋金の外枠＋内側の金の細線（二重枠）で、
+     漢字タイルの拡大ではなく「枠を持ったカード面」として見せる */
+  box-shadow:
+    inset 0 0 0 2px rgba(20,10,40,0.85),
+    inset 0 0 0 4px rgba(217,168,63,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    0 10px 26px rgba(0,0,0,0.55),
+    0 0 18px rgba(138,95,208,0.35);
+}
+.special-card.sp-large .sp-art {
+  flex-basis: 92px;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255,255,255,0.22), rgba(255,255,255,0) 68%),
+    linear-gradient(180deg, var(--spc, #8a7f63), rgba(10,6,24,0.45));
+}
+/* 系統マークは金の輪の紋章メダリオンに入れる（タイルのベタ塗りと
+   区別し、手札カードの絵の格に寄せる） */
+.special-card.sp-large .sp-art-mark {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 62px; height: 62px; border-radius: 50%;
+  font-size: 32px;
+  background: radial-gradient(circle at 38% 30%, rgba(30,22,58,0.25), rgba(12,8,28,0.78) 75%);
+  border: 2px solid rgba(255,217,138,0.9);
+  box-shadow:
+    inset 0 0 0 2px rgba(0,0,0,0.45),
+    0 0 12px rgba(255,217,138,0.35),
+    0 3px 8px rgba(0,0,0,0.5);
+}
+.special-card.sp-large .sp-main { padding: 8px 12px 8px 10px; gap: 4px; }
+.special-card.sp-large .sp-name {
+  font-size: 19px; white-space: normal; line-height: 1.3;
+  padding-bottom: 4px;
+  border-bottom: 1px solid rgba(255,217,138,0.45);
+  text-shadow: 0 2px 4px rgba(0,0,0,0.7);
+}
+.special-card.sp-large .sp-desc-label {
+  font-size: 9px; font-weight: bold; letter-spacing: 0.18em; color: #ffd98a;
+}
+.special-card.sp-large .sp-desc { font-size: 12.5px; line-height: 1.45; -webkit-line-clamp: 4; }
+.special-card.sp-large .sp-genre-tag { font-size: 10px; top: 8px; right: 10px; }
+
+/* ===== パネル（進捗・ログ・詳細の中身） ===== */
+.panel {
+  background:
+    linear-gradient(180deg, #23264d 0%, #171a3c 55%, #10122a 100%);
+  border: 1px solid rgba(201,162,39,0.45); border-radius: 12px;
+  padding: 10px 12px; margin-bottom: 12px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0,0,0,0.45),
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 0 30px rgba(0,0,0,0.3);
+}
+.panel h3 { margin: 0 0 8px; font-size: 14px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: center; }
+.sheet-head h3 { margin: 0 0 8px; }
+.sheet-close { min-height: 40px; }
+.progress-head { font-weight: bold; color: #ffe9a8; margin: 0 0 6px; font-size: 14px; }
+.pattern-row { border-top: 1px solid rgba(201,162,39,0.30); padding: 8px 0; font-size: 14px; }
+.pattern-row:first-of-type { border-top: none; }
+.pattern-row .p-head { display: flex; justify-content: space-between; gap: 8px; }
+.pattern-row .p-name { font-weight: bold; }
+.pattern-row .p-score { color: #ffd98a; white-space: nowrap; }
+.pattern-row .p-cards { color: #cfd9df; font-size: 13px; margin-top: 2px; }
+.pattern-row .p-missing { color: #ffb3a3; }
+.pattern-row .p-have { color: #9fd6a8; }
+.badge {
+  display: inline-block; font-size: 11px; border-radius: 9px; padding: 1px 8px;
+  margin-left: 6px; vertical-align: 1px;
+  border: 1px solid rgba(255,255,255,0.28); box-shadow: none;
+}
+.badge.completable { background: #2e6b46; }
+.badge.hard { background: #8a6d1e; }
+.badge.impossible { background: #6e2f2f; }
+.badge.completed { background: #31597e; }
 .badge.reach { background: #b8860b; color: #fff8dc; }
 .pattern-row.reach-row {
   background: rgba(255,217,77,0.08); border-radius: 6px;
   box-shadow: inset 0 0 0 1px rgba(255,217,77,0.45);
 }
-/* 捨て札モードの対象手札（仕様4項） */
-.card.discard-target { outline: 2px dashed rgba(255,217,138,0.8); outline-offset: -2px; }
-.card.discard-target.selected { outline: 3px solid #ff9d45; }
-/* 選択中の明示（仕様2項） */
-.sel-label { flex-basis: 100%; color: #ffe9a8; font-weight: bold; }
-.discard-status { color: #ffd98a; }
-/* 宣言ボタンの発光パルス（仕様3項：宣言可能になった直後） */
-.declare-main.declare-pulse { animation: declarePulse 0.9s ease-in-out 3; }
-@keyframes declarePulse {
-  50% { box-shadow: 0 0 0 4px #ffd94d, 0 0 26px rgba(255,217,77,0.85); }
+.breakdown-details { margin-top: 4px; }
+.breakdown-details summary { font-size: 12px; color: #9fc3dd; cursor: pointer; padding: 4px 0; }
+.breakdown { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; color: #cfd9df; }
+.breakdown th, .breakdown td { border: 1px solid rgba(201,162,39,0.3); padding: 2px 5px; text-align: center; }
+.breakdown th { background: #1b1e42; font-weight: normal; }
+.game-log {
+  height: 46vh; overflow-y: auto; font-size: 12px; line-height: 1.55;
+  background: #0c0e22; border: 1px solid rgba(201,162,39,0.30);
+  box-shadow: inset 0 2px 8px rgba(0,0,0,0.6);
+  border-radius: 6px; padding: 8px 10px; white-space: pre-wrap;
 }
-/* カットインバナー（仕様3項） */
+.game-log .log-auto { color: #ffd98a; }
+.game-log .log-turn { color: #a8e6b0; font-weight: bold; }
+.game-log .log-head { color: #9fc3dd; font-weight: bold; }
+
+/* ===== カード詳細パネル ===== */
+.card-info-btn {
+  position: absolute; top: 3px; right: 3px; z-index: 3;
+  width: 20px; height: 20px; min-height: 20px; padding: 0;
+  border-radius: 50%; font-size: 11px; font-weight: bold; line-height: 1;
+  background: radial-gradient(circle at 35% 30%, rgba(90,113,137,0.95), rgba(27,40,49,0.95) 75%);
+  color: #ffd98a; border: 1px solid #ffd98a;
+  box-shadow: inset 0 1px 0 rgba(255,255,255,0.25), 0 1px 3px rgba(0,0,0,0.5);
+}
+.detail-head { display: flex; gap: 12px; align-items: flex-start; }
+.detail-card { width: 84px; flex: 0 0 auto; }
+.detail-head-info { flex: 1; min-width: 0; }
+.detail-name { font-size: 17px; font-weight: bold; }
+.detail-sp-visual { display: flex; justify-content: center; margin: 2px 0 4px; }
+.detail-sp-visual .special-card.sp-large {
+  box-shadow:
+    inset 0 0 0 2px rgba(20,10,40,0.85),
+    inset 0 0 0 4px rgba(217,168,63,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    0 10px 26px rgba(0,0,0,0.55),
+    0 0 18px rgba(138,95,208,0.35);
+}
+.detail-sec { margin-top: 12px; border-top: 1px solid rgba(201,162,39,0.30); padding-top: 8px; }
+.detail-sec h4 { margin: 0 0 4px; font-size: 13px; color: #ffd98a; }
+.detail-sec p { margin: 2px 0; font-size: 14px; }
+.detail-note { font-size: 12px; color: #cdbcf0; }
+.detail-note.warn { color: #ffb3a3; }
+.detail-pattern { padding: 5px 0; border-top: 1px dashed rgba(201,162,39,0.3); }
+.detail-pattern:first-of-type { border-top: none; }
+.detail-pattern-top { display: flex; justify-content: space-between; gap: 8px; }
+.dp-name { font-weight: bold; }
+.dp-score { color: #ffd98a; white-space: nowrap; }
+.dp-line { font-size: 12px; color: #cfd9df; margin-top: 1px; }
+.detail-counts { font-size: 13px; color: #cfd9df; }
+.detail-use-btn { width: 100%; min-height: 44px; font-size: 15px; }
+.detail-discard-btn { width: 100%; min-height: 44px; font-size: 15px; }
+/* 進捗パネルの構成カード表示：実カードのミニ絵 */
+.p-pics { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.p-mini {
+  position: relative; width: 47px; min-height: 0; padding: 0;
+  display: flex; flex-direction: column; cursor: pointer;
+  background: #f5efdd; color: #26313a;
+  border: 2px solid #8a7f63; border-radius: 6px; overflow: hidden;
+  font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  text-shadow: none;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.4);
+}
+.p-mini:hover:not(:disabled) { background: #f5efdd; border-color: #c9a227; }
+.p-mini-art { display: block; height: 35px; background: #e8e2cf; overflow: hidden; }
+.p-mini-art img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.p-mini-art .mini-initial {
+  display: flex; height: 100%; align-items: center; justify-content: center;
+  font-size: 15px; font-weight: bold; color: rgba(38,49,58,0.6);
+}
+.p-mini-name {
+  display: block; font-size: 9px; line-height: 1.2; padding: 1px 2px;
+  text-align: center; border-top: 2px solid #8a7f63;
+  white-space: nowrap; overflow: hidden;
+}
+.p-mini.have { border-color: #c9a227; box-shadow: 0 0 7px rgba(255,217,77,0.4), 0 2px 5px rgba(0,0,0,0.4); }
+.p-mini.have .p-mini-name { border-top-color: #c9a227; }
+.p-mini.miss { border-style: dashed; border-color: #6e6455; }
+.p-mini.miss .p-mini-art img { filter: grayscale(0.75) brightness(0.42); }
+.p-mini.miss .p-mini-art .mini-initial { background: #3a3c55; color: rgba(240,240,255,0.5); }
+.p-mini.miss .p-mini-name { background: #d9d2bd; color: #5a5344; border-top-color: #6e6455; }
+.p-mini-q {
+  position: absolute; top: 4px; left: 0; right: 0; z-index: 2;
+  text-align: center; font-size: 17px; font-weight: bold; color: #ffe9a8;
+  text-shadow: 0 1px 5px rgba(0,0,0,0.9), 0 0 8px rgba(0,0,0,0.6);
+  pointer-events: none;
+}
+
+/* ===== 演出レイヤー ===== */
+#fx-layer { position: fixed; inset: 0; pointer-events: none; z-index: 80; }
+.fx-ghost {
+  position: fixed; border-radius: 7px; overflow: hidden; z-index: 80;
+  background: #f5efdd; border: 2px solid #8a7f63;
+  box-shadow: 0 8px 20px rgba(0,0,0,0.55);
+  transition: left 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
+    top 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
+    width 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
+    height 0.38s cubic-bezier(0.25, 0.7, 0.3, 1),
+    opacity 0.2s ease;
+  display: flex; flex-direction: column;
+}
+.fx-ghost img { flex: 1; width: 100%; min-height: 0; object-fit: cover; display: block; }
+.fx-ghost .ghost-initial {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  font-size: 20px; font-weight: bold; color: rgba(38,49,58,0.6); background: #e8e2cf;
+}
+.fx-ghost .ghost-name {
+  font-size: 10px; text-align: center; color: #26313a; padding: 1px 2px;
+  white-space: nowrap; overflow: hidden;
+}
+.fx-ghost.back {
+  background:
+    url('../art/card-back.webp') center / cover no-repeat,
+    radial-gradient(circle at 50% 42%, rgba(255,233,168,0.28) 0 16%, rgba(255,233,168,0) 17%),
+    linear-gradient(180deg, #2b2e57, #171a3c);
+  border-color: #1d2f3f;
+}
+/* 得点チップ（§8：得点がプラークへ飛ぶ） */
+.fx-score {
+  position: fixed; z-index: 81; width: 48px; text-align: center;
+  font-size: 17px; font-weight: bold; color: #ffd94d;
+  text-shadow: 0 0 10px rgba(255,180,0,0.7), 0 2px 5px rgba(0,0,0,0.8);
+  transition: left 0.3s ease, top 0.3s ease, opacity 0.3s ease, transform 0.3s ease;
+  pointer-events: none;
+}
+#turn-flash {
+  position: fixed; inset: 0; z-index: 75; pointer-events: none;
+  display: flex; align-items: center; justify-content: center;
+}
+#turn-flash .flash-text {
+  font-size: 32px; font-weight: bold; color: #fff; letter-spacing: 0.08em;
+  text-shadow: 0 2px 10px rgba(0,0,0,0.7);
+  background: linear-gradient(90deg, rgba(0,0,0,0), rgba(10,30,20,0.65) 25%, rgba(10,30,20,0.65) 75%, rgba(0,0,0,0));
+  padding: 12px 72px; opacity: 0;
+}
+#turn-flash.show .flash-text { animation: turnFlashZoom 0.95s ease both; }
+@keyframes turnFlashZoom {
+  0% { opacity: 0; transform: scale(0.85); }
+  15% { opacity: 1; transform: scale(1); }
+  75% { opacity: 1; }
+  100% { opacity: 0; transform: scale(1.02); }
+}
 #cutin-banner {
   position: fixed; inset: 0; z-index: 76; pointer-events: none;
   display: flex; align-items: center; justify-content: center;
@@ -609,20 +1110,33 @@
   padding: 14px 80px; opacity: 0;
 }
 #cutin-banner.show .cutin-text { animation: turnFlashZoom 1.05s ease both; }
-/* 効果演出（仕様3項）：カードの中央拡大＋効果文バナー */
+/* 効果演出：カードの中央拡大＋効果文バナー＋系統リング */
 #effect-banner {
   position: fixed; inset: 0; z-index: 77; pointer-events: none;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
 }
 #effect-banner .effect-banner-card { width: 120px; box-shadow: 0 16px 40px rgba(0,0,0,0.65); }
 #effect-banner.show .effect-banner-card,
-#effect-banner.show .effect-banner-cap { animation: effectZoom 1s ease both; }
+#effect-banner.show .special-card,
+#effect-banner.show .effect-banner-cap,
+#effect-banner.show .effect-fam-ring { animation: effectZoom 1s ease both; }
+#effect-banner .special-card { box-shadow: 0 16px 40px rgba(0,0,0,0.65), 0 0 26px rgba(138,95,208,0.45); }
 @keyframes effectZoom {
   0% { opacity: 0; transform: scale(0.6) translateY(16px); }
   18% { opacity: 1; transform: scale(1.06); }
   30% { transform: scale(1); }
   80% { opacity: 1; }
   100% { opacity: 0; transform: scale(1.02); }
+}
+.effect-fam-ring {
+  width: 44px; height: 44px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle at 35% 30%, rgba(255,255,255,0.35), rgba(10,8,24,0.85) 70%);
+  border: 2px solid var(--fam, #c9a227);
+  box-shadow: 0 0 16px var(--fam, #c9a227);
+  color: #fff; font-size: 19px; font-weight: bold;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.7);
 }
 .effect-banner-cap {
   text-align: center; background: rgba(10,20,16,0.85);
@@ -631,15 +1145,66 @@
 .effect-banner-sub { font-size: 11px; color: #9fc3dd; }
 .effect-banner-name { font-size: 18px; font-weight: bold; color: #ffe9a8; }
 .effect-banner-text { font-size: 14px; color: #f2f0e9; }
-/* 勝敗演出（仕様3項）：全画面オーバーレイ */
+
+/* ドラッグ（P1 基盤：document リスナー＋固定レイヤー＋物理カードID） */
+.drag-ghost {
+  position: fixed; z-index: 90; pointer-events: none; opacity: 0.92;
+  transform: rotate(-3deg) scale(1.05); box-shadow: 0 14px 30px rgba(0,0,0,0.6);
+}
+#drag-layer { position: fixed; inset: 0; pointer-events: none; z-index: 95; }
+/* ドロップ領域の表示（P1/F-02 の矩形計算は維持）：見た目は帯や枠では
+   なく、場の発光と重ねる半透明の光の面にする（§6-6） */
+#drop-area {
+  position: fixed; z-index: 40; pointer-events: none;
+  border: none; border-radius: 16px;
+  background: radial-gradient(ellipse 80% 80% at 50% 50%, rgba(255,217,138,0.13), rgba(255,217,138,0.02) 75%);
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 6px; text-align: center;
+}
+#drop-area[hidden] { display: none; }
+#drop-area .drop-area-label {
+  font-size: 19px; font-weight: bold; color: rgba(255,233,168,0.92);
+  text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+}
+#drop-area .drop-area-sub {
+  font-size: 12px; color: rgba(223,233,239,0.85); text-shadow: 0 1px 4px rgba(0,0,0,0.75);
+}
+#drop-area.hot {
+  background: radial-gradient(ellipse 80% 80% at 50% 50%, rgba(255,217,77,0.22), rgba(255,217,77,0.05) 75%);
+  box-shadow: inset 0 0 34px rgba(255,217,77,0.4);
+}
+
+/* ===== 結果画面（戦績型。§5） ===== */
 #result-overlay {
   position: fixed; inset: 0; z-index: 85; background: rgba(8,14,12,0.78);
   display: flex; align-items: center; justify-content: center; padding: 18px;
 }
+#result-overlay.tone-win {
+  background: radial-gradient(120% 90% at 50% 28%, rgba(122,84,10,0.55), rgba(10,8,2,0.86) 76%);
+}
+#result-overlay.tone-win .result-inner {
+  border-color: rgba(255,217,77,0.85);
+  box-shadow:
+    inset 0 0 0 1px rgba(0,0,0,0.45),
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    0 0 46px rgba(255,190,60,0.35),
+    0 18px 50px rgba(0,0,0,0.6);
+}
+#result-overlay.tone-lose {
+  background: radial-gradient(120% 90% at 50% 28%, rgba(52,64,84,0.5), rgba(6,8,14,0.87) 76%);
+}
+#result-overlay.tone-lose .result-inner { border-color: rgba(150,170,196,0.5); }
+#result-overlay.tone-draw { background: rgba(8,10,20,0.8); }
 .result-inner {
   max-width: 520px; width: 100%; max-height: 92vh; max-height: 92svh; overflow-y: auto;
-  text-align: center; background: rgba(20,36,28,0.94);
-  border: 1px solid rgba(255,217,138,0.4); border-radius: 16px; padding: 22px 20px;
+  text-align: center;
+  background:
+    linear-gradient(180deg, rgba(35,38,77,0.97), rgba(16,18,40,0.98));
+  border: 1px solid rgba(255,217,138,0.55); border-radius: 16px; padding: 22px 20px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0,0,0,0.45),
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    0 18px 50px rgba(0,0,0,0.6);
 }
 .result-title { font-size: 56px; font-weight: 900; letter-spacing: 0.08em; line-height: 1.1; }
 .result-title.win { color: #ffd94d; text-shadow: 0 0 26px rgba(255,180,0,0.55), 0 3px 0 #8a6d1e; }
@@ -655,66 +1220,45 @@
 .result-sec { text-align: left; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 8px; margin-top: 10px; }
 .result-sec h4 { margin: 0 0 4px; color: #ffd98a; }
 .result-sec ul { margin: 4px 0; padding-left: 20px; }
-.result-actions { display: flex; gap: 10px; justify-content: center; margin-top: 16px; flex-wrap: wrap; }
+.result-actions { display: flex; gap: 10px; justify-content: center; align-items: center; margin-top: 16px; flex-wrap: wrap; }
 .result-actions button { min-height: 50px; font-size: 16px; }
+/* 結果の副ボタン（ホームへ）は系統6：形を持たない文字のみ（§5） */
+.result-actions .sys6-btn {
+  background: none; border: none; box-shadow: none;
+  color: #cfd6f5; font-size: 14px; min-height: 44px; padding: 0 12px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.result-actions .sys6-btn:hover:not(:disabled) { background: none; color: #fff; }
+/* 戦績表の記録行 */
+.result-records { margin-top: 6px; }
+.rec-player-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  font-weight: bold; color: #ffe9a8; margin-top: 8px;
+}
+.rec-player-score { color: #ffd98a; font-size: 13px; }
+.rec-none { font-size: 13px; color: #b9c6cf; margin: 4px 0; }
+.rec-row {
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 0; border-top: 1px dashed rgba(201,162,39,0.3);
+}
+.rec-crest {
+  width: 26px; height: 26px; border-radius: 50%; overflow: hidden; flex: 0 0 auto;
+  box-shadow: 0 0 7px rgba(255,217,77,0.45), inset 0 0 0 1px rgba(255,217,77,0.6);
+}
+.rec-crest img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.rec-minis { display: flex; flex: 0 0 auto; }
+.rec-minis .set-mini { width: 22px; height: 30px; cursor: default; }
+.rec-minis .set-mini + .set-mini { margin-left: -7px; }
+.rec-name { flex: 1; font-size: 13px; min-width: 0; }
+.rec-score { color: #ffd98a; font-weight: bold; font-size: 13px; white-space: nowrap; }
+
 @media (prefers-reduced-motion: reduce) {
+  #turn-flash.show .flash-text { animation-duration: 0.2s; }
+  .hand-rack .card { transition: none; }
   .card.reach-glow, .declare-main.declare-pulse { animation: none; }
   #effect-banner.show .effect-banner-card,
+  #effect-banner.show .special-card,
   #effect-banner.show .effect-banner-cap { animation-duration: 0.2s; }
   #cutin-banner.show .cutin-text { animation-duration: 0.2s; }
-}
-
-/* ===== ドック等の確定系ボタンの画像フレーム化（ボタン画像フレーム化） =====
-   主フレーム（btn-primary.webp）を border-image（slice 上下18%／
-   左右15%、fill）で見た目そのものにする。方式の詳細は settings.css の
-   同名セクション冒頭コメント参照。対象は確定系（.primary）のみ：
-   ドックの副ボタン（選択ドロー／カード効果を使う／やめる）は文言が
-   長く宝石面に収まらないものがあることと、主従の階層を保つため、
-   従来の石の質感のまま残す。宣言ボタン（緑＝意味色）も対象外。
-   外寸（min-height・flex）は従来のまま変えていない。 */
-.action-bar button.primary {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  padding: 0 20px; color: #ffe9a8;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
-  box-shadow: 0 3px 10px rgba(0,0,0,0.4);
-}
-.detail-use-btn.primary {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  padding: 0 24px; color: #ffe9a8;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
-}
-.result-actions button.primary {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  padding: 0 24px; color: #ffe9a8;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
-}
-.result-actions button:not(.primary) {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
-  padding: 0 24px; color: #ffe9a8;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
-}
-.action-bar button.primary:hover:not(:disabled),
-.detail-use-btn.primary:hover:not(:disabled),
-.result-actions button:hover:not(:disabled) {
-  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
-}
-.action-bar button.primary:active:not(:disabled),
-.detail-use-btn.primary:active:not(:disabled),
-.result-actions button:active:not(:disabled) { transform: translateY(1px); }
-.action-bar button.primary:disabled,
-.detail-use-btn.primary:disabled,
-.result-actions button:disabled {
-  opacity: 1; filter: grayscale(0.5) brightness(0.62);
+  .declare-main { animation: none; }
 }

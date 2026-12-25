@@ -61,7 +61,7 @@ function passTurn(state) {
 // 上限超過分を自動で捨ててターン終了する
 function endTurnAuto(state) {
   var pl = state.players[state.current];
-  var excess = Math.max(0, pl.hand.length - game.HAND_LIMIT);
+  var excess = Math.max(0, pl.hand.length - game.handLimit(state));
   game.applyAction(state, { type: 'endTurn', discards: pl.hand.slice(0, excess) });
 }
 function declarePattern(state, p, patternId) {
@@ -104,7 +104,7 @@ console.log('=== deck composition ===');
   });
 })();
 
-// ===== 手札上限（14/15枚・大量ドロー・相手ターン中の増加と整理） =====
+// ===== 手札上限（上級14/15枚・シンプル大量ドロー・相手ターン中の増加と整理） =====
 console.log('=== hand limit ===');
 (function () {
   // 14枚ではそのままターン終了できる／15枚では捨てないと終了できない
@@ -124,6 +124,8 @@ console.log('=== hand limit ===');
   check(st2.players[p2].hand.length === 14, 'hand limit: should be 14 after discarding 1');
 
   // 大量ドローで上限を超えたらターン終了時に整理が必要
+  // （UI再設計3 #14：シンプル版の上限は16に変更。15枚では収まるため、
+  //   超過ケースは 15＋おかわり(+2)＝17枚で作る）
   var st3 = game.createMatch({ mode: 'simple', choiceDraw: true, length: 'standard', deckId: 'deck1', seed: 53 });
   game.setSpecials(st3, {
     0: ['okawari', 'higasa', 'tatsumaki', 'nozoki', 'kinko'],
@@ -132,12 +134,12 @@ console.log('=== hand limit ===');
   game.startMatch(st3);
   game.applyAction(st3, { type: 'draw', choice: 'deck' });
   var p3 = st3.current;
-  setHandSize(st3, p3, 13);
-  game.applyAction(st3, { type: 'special', specialId: 'okawari' }); // +2 → 15枚
-  check(st3.players[p3].hand.length === 15, 'bulk draw: hand should be 15 mid-turn, got ' + st3.players[p3].hand.length);
+  setHandSize(st3, p3, 15);
+  game.applyAction(st3, { type: 'special', specialId: 'okawari' }); // +2 → 17枚
+  check(st3.players[p3].hand.length === 17, 'bulk draw: hand should be 17 mid-turn, got ' + st3.players[p3].hand.length);
   expectRuleError(function () {
     game.applyAction(st3, { type: 'endTurn', discards: [] });
-  }, 'bulk draw: endTurn at 15 without discards');
+  }, 'bulk draw: endTurn at 17 without discards (simple limit 16)');
   game.applyAction(st3, { type: 'endTurn', discards: [st3.players[p3].hand[0]] });
 
   // H-04：相手ターン中に増えた相手の手札は、効果解決直後に整理される（回転寿司）

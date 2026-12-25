@@ -14,40 +14,56 @@
 <link rel="stylesheet" href="css/components.css">
 </head>
 <body data-screen="screen-title">
-<header class="app-header">
+<header class="app-header" hidden>
   <h1>アワセリア</h1>
   <p class="tagline">パターンを3つ完成させて上がろう。数ラウンドの合計点で勝敗が決まります。</p>
 </header>
 
-<!-- ===== タイトル画面（UI再設計3 仕様1項／P4：魔法の決闘盤の世界観） ===== -->
+<!-- ===== タイトル画面（一枚絵型：背景画＋実在カード＋女の子＋透過ロゴ。
+     スタート導線は枠画像を持たない文字のみ（再構築 rev.2 §2） ===== -->
 <section id="screen-title" class="screen title-screen">
+  <!-- 背景画は CSS background でなく実 <img> で敷く（QA再レビュー対応：
+       CSS背景が実機で描画されなかった事象への恒久対策） -->
+  <img class="title-bg-img" src="art/title-bg.webp" alt="" aria-hidden="true">
   <div class="title-art" aria-hidden="true">
-    <span class="title-card tc-1"></span>
-    <span class="title-card tc-2"></span>
-    <span class="title-card tc-3"></span>
+    <img class="title-card tc-1" src="art/deck1/inu.webp" alt="">
+    <img class="title-card tc-2" src="art/deck1/neko.webp" alt="">
+    <img class="title-card tc-3" src="art/gohan.webp" alt="">
+    <img class="title-card tc-4" src="art/deck1/kasa.webp" alt="">
+    <img class="title-card tc-5" src="art/deck1/jitensha.webp" alt="">
   </div>
+  <img class="title-girl" src="art/home-girl.webp" alt="魔法使いの女の子">
   <div class="title-logo">
-    <img class="title-logo-img" src="art/logo-awaseria.webp" alt="アワセリア">
+    <img class="title-logo-img" src="art/logo-awaseria-alpha.webp" alt="アワセリア">
     <div class="title-logo-sub">〜そろえて上がるカード決闘〜</div>
   </div>
   <div class="title-start">タップしてスタート</div>
 </section>
 
-<!-- ===== ホーム画面（UI再設計3 仕様1項／P4：拠点＋主役の女の子） ===== -->
+<!-- ===== ホーム画面（場所型：書斎の新規背景素材＋女の子＋デッキプラーク。
+     再構築 rev.2 §3。背景は書斎画 home-study-bg.webp（暖色の主光源が
+     素材の40%以上）。下部ナビは画面下端に接する帯（系統5） ===== -->
 <section id="screen-home" class="screen home-screen" hidden>
+  <img class="home-bg-img" src="art/home-study-bg.webp" alt="" aria-hidden="true">
   <div class="home-inner">
-    <div class="home-logo"><span class="home-logo-main">アワセリア</span><span class="home-logo-sub">〜そろえて上がるカード決闘〜</span></div>
-    <div class="home-hero"><img class="home-girl" src="art/home-girl.webp" alt="魔法使いの女の子"></div>
-    <div class="home-menu">
-      <button id="home-deck" type="button" class="home-slab"><span class="slab-name">デッキ</span><span class="slab-sub">DECK</span></button>
-      <button type="button" class="home-slab soon" disabled><span class="slab-name">スキン</span><span class="slab-sub">準備中</span></button>
-      <button type="button" class="home-slab soon" disabled><span class="slab-name">図鑑</span><span class="slab-sub">準備中</span></button>
-    </div>
-    <button id="home-battle" type="button" class="primary big home-battle-btn">対戦</button>
     <div class="home-links">
       <button id="home-howto" type="button">遊び方</button>
       <button id="home-settings" type="button">設定</button>
     </div>
+    <div class="home-logo"><img class="home-logo-img" src="art/logo-awaseria-alpha.webp" alt="アワセリア"><span class="home-logo-sub">〜そろえて上がるカード決闘〜</span></div>
+    <div class="home-hero">
+      <img class="home-girl" src="art/home-girl.webp" alt="魔法使いの女の子">
+      <button id="home-deck-plaque" type="button" class="deck-plaque">
+        <span class="plaque-thumbs" id="plaque-thumbs"></span>
+        <span class="plaque-info"><span class="plaque-label">選択中のデッキ</span><span class="plaque-name" id="plaque-name">ランダム</span></span>
+      </button>
+    </div>
+    <button id="home-battle" type="button" class="primary big home-battle-btn">対戦</button>
+    <nav class="home-menu" aria-label="ホームメニュー">
+      <button id="home-deck" type="button" class="home-slab"><svg class="slab-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><rect x="7" y="4" width="12" height="16" rx="2" transform="rotate(8 13 12)"/><rect x="4" y="5" width="12" height="16" rx="2" transform="rotate(-7 10 13)"/></g></svg><span class="slab-name">デッキ</span></button>
+      <button type="button" class="home-slab soon" disabled><svg class="slab-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M8 4 L4 7 L6 11 L8 10 L8 20 L16 20 L16 10 L18 11 L20 7 L16 4 C16 6 14.5 7 12 7 C9.5 7 8 6 8 4 Z"/></g></svg><span class="slab-name">スキン</span></button>
+      <button type="button" class="home-slab soon" disabled><svg class="slab-icon" viewBox="0 0 24 24" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6"><path d="M12 6 C10 4.5 6.5 4.5 4 5 L4 19 C6.5 18.5 10 18.5 12 20 C14 18.5 17.5 18.5 20 19 L20 5 C17.5 4.5 14 4.5 12 6 Z"/><path d="M12 6 L12 20"/></g></svg><span class="slab-name">図鑑</span></button>
+    </nav>
   </div>
 </section>
 
@@ -57,13 +73,13 @@
   <div class="menu-panel">
     <p>カードを集めて、決まった組み合わせ（パターン）を<strong>3つ完成</strong>させると上がりです。手札を空にする必要はありません。</p>
     <ul class="howto-list">
-      <li>自分のターンでは、まず山札から2枚引きます（選択ドローがONなら、捨て札の一番上も合わせて取れます）。</li>
+      <li>自分のターンでは、まず山札から2枚引きます（選択ドローがONなら、捨て札の一番上も合わせて取れます）。シンプル版のデッキ1では、盤の上の公開市場から1枚取ることもできます。</li>
       <li>手札のカードは、効果を使うために1ターンに決まった回数だけ場に出せます。完成したパターンは「完成宣言」で確定します。</li>
       <li>スペシャルは対戦中ずっと使える切り札で、各1回だけ使えます。</li>
       <li>ターン終了時、手札が上限（シンプル版16枚／上級版14枚）を超えていたら、超えた分だけ捨てます。</li>
       <li>ラウンドはどちらかが3つ完成させるか、山札が尽きたら終わり。数ラウンドの合計点が高い方の勝ちです。</li>
     </ul>
-    <p class="hint">カードをタップすると効果と使われる役が見られます。手札のカードは、場の中央へドラッグしても使えます。</p>
+    <p class="hint">カードをタップすると効果と使われる役が見られます。手札のカードは、場の中央へドラッグしても使えます。いらないカードは、カード詳細の「このカードを捨てる」か、捨て札の上へドラッグで捨てられます（ターン終了時に捨てます）。山札をタップしても引けます。</p>
   </div>
   <button id="howto-back" type="button">ホームへ戻る</button>
 </section>
@@ -74,11 +90,16 @@
   <div class="menu-panel">
     <div class="field">
       <label class="switch-row"><input type="checkbox" id="set-skip-confirm"><span class="switch" aria-hidden="true"></span><span class="switch-text">確認を省略する</span></label>
-      <p class="hint">ONにすると、カード効果は手札の1タップ、スペシャルは棚の1タップでそのまま使います（確認の2段階操作をしません）。</p>
+      <p class="hint">ONにすると、カード効果は手札の1タップ、スペシャルはスロットの1タップでそのまま使います（確認の2段階操作をしません）。ただし非公開情報を見る効果は、省略ONでも必ず確認します。</p>
     </div>
     <div class="field">
-      <label class="switch-row"><input type="checkbox" id="set-animation" checked><span class="switch" aria-hidden="true"></span><span class="switch-text">カードの移動演出を使う</span></label>
-      <p class="hint">ドローや完成宣言のときに、カードがテーブルの上を飛ぶ演出を表示します。</p>
+      <span class="field-label">演出速度</span>
+      <select id="set-speed" class="speed-select">
+        <option value="normal">通常</option>
+        <option value="fast">高速（×0.5）</option>
+        <option value="minimal">最小限（移動を省き、結果だけ表示）</option>
+      </select>
+      <p class="hint">ドローや完成宣言などのカード移動・演出の速さです。端末の「視差効果を減らす」設定が有効な場合は、自動で「最小限」になります。</p>
     </div>
     <div class="field">
       <label class="switch-row"><input type="checkbox" id="set-muted"><span class="switch" aria-hidden="true"></span><span class="switch-text">音を消す（ミュート）</span></label>
@@ -93,56 +114,58 @@
   <button id="settings-back" type="button">ホームへ戻る</button>
 </section>
 
-<!-- ===== 対戦設定 ===== -->
+<!-- ===== 対戦設定（パッケージ型。再構築 rev.2 §4：上部44／ヒーロー330／
+     パッケージ列152／設定タイル列100／CTA 68。390×844でスクロールなし） ===== -->
 <section id="screen-setup" class="screen" hidden>
-  <h2>対戦設定</h2>
+  <div class="setup-top">
+    <button type="button" id="setup-back" class="sys6-link">← ホームへ戻る</button>
+    <span class="setup-title">対戦設定</span>
+  </div>
   <form id="setup-form" class="setup-form">
-    <div class="field">
-      <span class="field-label">デッキ</span>
-      <div id="opt-deck" class="deck-scroll" role="radiogroup" aria-label="デッキ"></div>
-      <p class="hint">ランダムは対戦ごとに自動で決まります（同じデッキが3連続したら次は外れます）。</p>
+    <!-- 選択中デッキのヒーロー表示：彫金フレーム＋デッキ名プラーク＋代表カードの扇 -->
+    <div class="setup-hero">
+      <div class="hero-frame"><img id="hero-art" alt=""><div id="hero-collage" class="hero-collage" hidden></div><div class="hero-fan" id="hero-fan"></div></div>
+      <div class="hero-name" id="hero-name">ランダム</div>
+      <div class="hero-meta" id="hero-meta"></div>
     </div>
-    <div class="field">
-      <span class="field-label">モード</span>
-      <div class="mode-tiles">
-        <label class="mode-tile checked"><input type="radio" name="mode" value="simple" checked><span class="tile-name">シンプル版</span><span class="tile-feature">軽いカード効果だけ・スペシャルはランダム配布</span></label>
-        <label class="mode-tile"><input type="radio" name="mode" value="advanced"><span class="tile-name">上級版</span><span class="tile-feature">カード効果は全種・スペシャルは自選</span></label>
+    <div id="opt-deck" class="package-row" role="radiogroup" aria-label="デッキ"></div>
+    <div class="tile-rows">
+      <div class="mode-tiles" role="radiogroup" aria-label="モード">
+        <label class="mode-tile checked"><input type="radio" name="mode" value="simple" checked><span class="tile-name">シンプル版</span></label>
+        <label class="mode-tile"><input type="radio" name="mode" value="advanced"><span class="tile-name">上級版</span></label>
       </div>
-      <p class="hint">得点表示：シンプル版はデッキの得点表を一覧表示、上級版はパターンごとに表示します。</p>
-    </div>
-    <div class="field">
-      <span class="field-label">CPUの強さ</span>
-      <div class="segmented" role="radiogroup" aria-label="CPUの強さ">
-        <label><input type="radio" name="cpu" value="weak">弱い</label>
-        <label class="checked"><input type="radio" name="cpu" value="normal" checked>普通</label>
-        <label><input type="radio" name="cpu" value="strong">強い</label>
+      <div class="value-tiles">
+        <button type="button" id="tile-cpu" class="value-tile"><span class="vt-label">CPU</span><span class="vt-value" id="tile-cpu-val">ふつう</span><span class="vt-cycle" aria-hidden="true">⟳</span></button>
+        <button type="button" id="tile-length" class="value-tile"><span class="vt-label">試合長</span><span class="vt-value" id="tile-length-val">標準</span><span class="vt-cycle" aria-hidden="true">⟳</span></button>
+        <label class="value-tile switch-tile"><input type="checkbox" id="opt-choice-draw" checked><span class="vt-label">選択ドロー</span><span class="vt-value" id="tile-choice-val">ON</span></label>
       </div>
-    </div>
-    <div class="field">
-      <span class="field-label">試合長</span>
-      <div class="segmented" role="radiogroup" aria-label="試合長">
-        <label><input type="radio" name="length" value="quick">クイック</label>
-        <label><input type="radio" name="length" value="short">短め</label>
-        <label class="checked"><input type="radio" name="length" value="standard" checked>標準</label>
+      <!-- CPU・試合長の実ラジオはタイルから巡回操作する（フォーム送信は従来どおりラジオを読む） -->
+      <div class="tile-radios" aria-hidden="true">
+        <div class="segmented" role="radiogroup" aria-label="CPUの強さ">
+          <label><input type="radio" name="cpu" value="weak">弱い</label>
+          <label class="checked"><input type="radio" name="cpu" value="normal" checked>ふつう</label>
+          <label><input type="radio" name="cpu" value="strong">強い</label>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="試合長">
+          <label><input type="radio" name="length" value="quick">クイック</label>
+          <label><input type="radio" name="length" value="short">短め</label>
+          <label class="checked"><input type="radio" name="length" value="standard" checked>標準</label>
+        </div>
       </div>
       <p class="hint" id="length-note"></p>
     </div>
-    <div class="field">
-      <label class="switch-row"><input type="checkbox" id="opt-choice-draw" checked><span class="switch" aria-hidden="true"></span><span class="switch-text">選択ドローを使う</span></label>
-      <p class="hint">ドロー時に「山札」か「捨て札の一番上＋山札」かを選べます。</p>
-    </div>
+    <p id="fullset-note" class="fullset-note" hidden><span class="fullset-badge">全部入り</span><span class="fullset-text">シンプル版は全部入りルール（公開市場・汎用探索・全カードに効果）です</span></p>
     <p id="setup-error" class="error" hidden></p>
-    <button type="submit" class="primary big cta">対戦をはじめる</button>
-    <button type="button" id="setup-back" class="menu-back-btn">ホームへ戻る</button>
+    <button type="submit" class="primary big cta">対戦開始</button>
   </form>
 </section>
 
-<!-- ===== 上級版：スペシャル自選 ===== -->
+<!-- ===== 上級版：スペシャル自選（現行維持。再構築 rev.2 §6-9） ===== -->
 <section id="screen-specials" class="screen" hidden>
   <div class="specials-head">
     <h2>スペシャルを選んでください（5枚）</h2>
     <p>対戦中に各1回だけ使えるスペシャルを自分で選べます。<span id="special-count"></span></p>
-    <div class="shelf-preview-wrap"><span class="shelf-preview-label">自分の棚：</span><div id="special-shelf-preview" class="shelf-preview"></div></div>
+    <div class="shelf-preview-wrap"><span class="shelf-preview-label">自分の枠：</span><div id="special-shelf-preview" class="shelf-preview"></div></div>
   </div>
   <div id="special-pool" class="special-pool"></div>
   <p id="special-error" class="error" hidden></p>
@@ -153,68 +176,83 @@
   </div>
 </section>
 
-<!-- ===== 対戦画面 ===== -->
+<!-- ===== 対戦画面（盤型。再構築 rev.2 §6-1 の寸法予算：
+     A相手64／B進捗プラーク58／C市場壇92／D場（残り・最低240）／
+     E完成帯40／F自分区画60／G手札ラック156。固定合計470px） ===== -->
 <section id="screen-game" class="screen game-screen" hidden>
   <div class="game-layout">
     <div class="game-main">
-      <div class="status-bar">
-        <div class="match-bar" id="match-bar"></div>
-        <button id="log-open" class="log-open" type="button">履歴</button>
-      </div>
-
-      <div class="zone opponent-zone">
-        <div class="leader-band">
-          <div id="opp-leader" class="leader-portrait"></div>
-          <div class="leader-info">
-            <div class="leader-name-row"><span class="zone-title">CPU</span><span id="opp-score" class="leader-score"></span></div>
-            <div id="opp-status" class="zone-status"></div>
-          </div>
-          <div id="opp-hand" class="opp-backs"></div>
-          <div id="opp-bubble" class="leader-bubble" hidden></div>
+      <!-- A：相手区画（肖像メダリオン＋得点プラーク＋紋章／相手スペシャルの縦ミニ列） -->
+      <div class="zone-a">
+        <div id="opp-leader" class="leader-portrait"></div>
+        <div id="opp-specials" class="opp-sp-col"></div>
+        <div class="a-info">
+          <div class="leader-name-row"><span class="zone-title">CPU</span><span id="opp-score" class="leader-score"></span><span id="opp-round-score" class="round-chip" hidden></span><span id="opp-status" class="zone-status"></span></div>
+          <span id="opp-crests" class="crest-slots" title="完成した役の紋章"></span>
         </div>
-        <div class="completed-strip-wrap"><span class="strip-label">完成</span><div id="opp-completed" class="completed-strip"></div><span id="opp-specials" class="strip-sp"></span></div>
+        <div id="opp-hand" class="opp-backs"></div>
+        <div id="opp-bubble" class="leader-bubble" hidden></div>
       </div>
 
-      <div class="zone center-zone" id="drop-zone">
-        <div class="turn-banner" id="turn-banner"></div>
-        <div class="piles-row">
-          <div class="pile deck-pile" id="deck-pile">
-            <div class="pile-label">山札</div>
-            <div class="deck-visual" id="deck-visual"><div class="deck-stack"></div><span class="deck-count-badge" id="deck-count"></span></div>
-          </div>
-          <div class="pile discard-pile" id="discard-pile">
-            <div class="pile-label">捨て札の一番上</div>
-            <div id="discard-top"></div>
-          </div>
-        </div>
-        <!-- ターン終了の丸ボタンは中央フィールドの右端に置く（UI3-H01：
-             PC幅では .center-zone が包含ブロックになり、プレイヤー帯の
-             並び替えボタンと重ならない。〜980px では .center-zone は
-             static のままなので、従来どおり .game-main 基準で浮く） -->
-        <button id="end-turn-btn" class="end-turn-btn" type="button"><span class="et-label"><span class="et-line">ターン</span><span class="et-line">終了</span></span></button>
-      </div>
-
+      <!-- B：進捗プラーク（最も近い役を絵で示す。タップで進捗シート） -->
       <button id="progress-summary" class="progress-summary" type="button"></button>
 
-      <div class="zone player-zone">
-        <div class="leader-band mine">
-          <div id="my-leader" class="leader-portrait small"></div>
-          <div class="leader-info">
-            <div class="leader-name-row"><span class="zone-title">あなた</span><span id="my-score" class="leader-score"></span></div>
-            <div id="my-status" class="zone-status"></div>
-          </div>
-          <span id="hand-count" class="hand-count" aria-label="手札枚数と上限"></span>
-          <button id="hand-sort" type="button" class="sort-btn"></button>
-        </div>
-        <div class="shelf-row"><span class="shelf-label">スペシャル</span><div id="my-specials" class="special-shelf"></div></div>
-        <div class="completed-strip-wrap"><span class="strip-label">完成</span><div id="my-completed" class="completed-strip"></div></div>
-        <div id="my-hand" class="hand-rack"></div>
+      <!-- C：市場壇（盤素材と一体。市場なしマッチでは蓋をした閉じた壇） -->
+      <div id="market-altar" class="market-altar">
+        <div id="market-cards" class="market-cards"></div>
+        <div id="market-lid" class="market-lid" hidden><img src="art/crest.webp" alt=""><span>市場</span></div>
       </div>
 
-      <div id="action-dock" class="action-dock">
-        <div id="declare-bar" class="declare-bar"></div>
-        <div id="action-bar" class="action-bar"></div>
+      <!-- D：場（中央の魔法陣。左端＝スペシャルソケット列、右端＝備品列、
+           下端に文脈アクションが浮く。ドロップ領域は場全体） -->
+      <div class="zone-d" id="drop-zone">
+        <img class="field-circle" src="art/magic-circle-gold.svg" alt="" aria-hidden="true">
+        <div id="my-specials" class="sp-sockets"></div>
+        <div class="supplies">
+          <div class="pile deck-pile" id="deck-pile" role="button" aria-label="山札（タップでドロー）">
+            <div class="deck-visual" id="deck-visual"><div class="deck-stack"></div><span class="deck-count-badge" id="deck-count"></span></div>
+            <div class="pile-label">山札</div>
+          </div>
+          <div class="pile discard-pile" id="discard-pile">
+            <div id="discard-top"></div>
+            <div class="pile-label">捨て札</div>
+          </div>
+          <button id="end-turn-btn" class="end-turn-btn" type="button"><span class="et-label"><span class="et-line">ターン</span><span class="et-line">終了</span></span></button>
+        </div>
+        <div id="field-stage" hidden><div class="fs-name"></div><div class="fs-score"></div></div>
+        <!-- 直近の完成の常設サマリー（feedback3-3）：完成演出は約1秒で
+             消えるため、見逃しても「誰が・何の役を・何点で」完成させたか
+             が盤上に残るようにする。表示の更新は ui-battle.js の
+             updateCompletionNote が担う -->
+        <div id="completion-note" class="completion-note" hidden></div>
+        <div id="context-actions" class="context-actions">
+          <div id="declare-bar" class="declare-bar"></div>
+          <div id="action-bar" class="action-bar"></div>
+        </div>
       </div>
+
+      <!-- E：自分の完成帯（紋章スロット＋完成カードのミニ束。横スクロールなし） -->
+      <div class="zone-e">
+        <span id="my-crests" class="crest-slots" title="完成した役の紋章"></span>
+        <div id="my-completed" class="completed-strip"></div>
+      </div>
+
+      <!-- F：自分区画（肖像＋得点＋手札枚数チップ＋統合バッジ。右端に系統5アイコン） -->
+      <div class="zone-f">
+        <div id="my-leader" class="leader-portrait"></div>
+        <div class="f-info">
+          <div class="leader-name-row"><span class="zone-title">あなた</span><span id="my-score" class="leader-score"></span><span id="my-round-score" class="round-chip" hidden></span></div>
+          <div class="f-sub"><span id="hand-count" class="hand-count" aria-label="手札枚数と上限"></span><span id="match-bar" class="match-badge"></span><span id="my-status" class="zone-status"></span></div>
+        </div>
+        <div class="f-icons">
+          <button id="hand-sort" type="button" class="sys5-icon" title="並び替え"><span class="sort-glyph" aria-hidden="true">⇅</span><span class="sort-mode">標準</span></button>
+          <button id="log-open" type="button" class="sys5-icon" title="対戦ログ" aria-label="対戦ログを開く"><span class="log-glyph" aria-hidden="true">☰</span><span class="log-name">履歴</span></button>
+          <button id="menu-open" type="button" class="sys5-icon" title="メニュー" aria-label="対戦メニューを開く"><span class="menu-glyph" aria-hidden="true">⚙</span><span class="menu-name">メニュー</span></button>
+        </div>
+      </div>
+
+      <!-- G：手札ラック（盤素材に彫り込まれた溝。1段ファン／2段格子の2モード） -->
+      <div id="my-hand" class="hand-rack"></div>
     </div>
 
     <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
@@ -237,8 +275,9 @@
   <!-- ドラッグ専用レイヤー（P1/F-01）：再描画で作り直されない固定要素。
        ポインタキャプチャとゴーストはここで管理する -->
   <div id="drag-layer" aria-hidden="true"></div>
-  <!-- ドラッグ中だけ出す広いドロップ領域（P1/F-02）。位置と大きさは
-       ドラッグ開始時に ui-battle.js が中央ゾーン基準で決める -->
+  <!-- ドラッグ中だけ出すドロップ領域（P1/F-02）。位置と大きさは
+       ドラッグ開始時に ui-battle.js が場の矩形基準で決める。見た目は
+       帯ではなく場の発光として出す（再構築 rev.2 §6-6） -->
   <div id="drop-area" hidden>
     <div class="drop-area-label">ここにカードを出す</div>
     <div class="drop-area-sub">手札のほうに戻して離すとキャンセル</div>
@@ -251,6 +290,46 @@
       <div id="result-title" class="result-title"></div>
       <div id="result-body" class="result-body"></div>
       <div id="result-actions" class="result-actions"></div>
+    </div>
+  </div>
+  <!-- 一時停止シート（対戦メニュー。管理表 B-38）：F区画右端の
+       メニューボタン（B-37）から開く。設定の変更はその場で端末設定と
+       同じ保存先（V.settings）に反映される -->
+  <div id="pause-backdrop" class="pause-backdrop" hidden></div>
+  <div id="pause-sheet" class="pause-sheet" role="dialog" aria-modal="true" aria-label="対戦メニュー">
+    <div class="panel pause-panel">
+      <div class="sheet-head"><h3>メニュー</h3><button id="pause-close" class="sheet-close" type="button">閉じる</button></div>
+      <div id="pause-main">
+        <div class="field">
+          <label class="switch-row"><input type="checkbox" id="pause-skip-confirm"><span class="switch" aria-hidden="true"></span><span class="switch-text">確認を省略する</span></label>
+        </div>
+        <div class="field">
+          <span class="field-label">演出速度</span>
+          <select id="pause-speed" class="speed-select">
+            <option value="normal">通常</option>
+            <option value="fast">高速（×0.5）</option>
+            <option value="minimal">最小限（移動を省き、結果だけ表示）</option>
+          </select>
+        </div>
+        <div class="field">
+          <label class="switch-row"><input type="checkbox" id="pause-muted"><span class="switch" aria-hidden="true"></span><span class="switch-text">音を消す（ミュート）</span></label>
+        </div>
+        <div class="field">
+          <span class="field-label">音量</span>
+          <input type="range" id="pause-volume" min="0" max="100" value="80" class="volume-slider">
+        </div>
+        <div class="pause-actions">
+          <button id="pause-quit" type="button" class="pause-quit-btn">対戦をやめてホームに戻る</button>
+          <button id="pause-resume" type="button" class="primary">対戦に戻る</button>
+        </div>
+      </div>
+      <div id="pause-confirm" hidden>
+        <p class="pause-confirm-text">対戦をやめますか？<br>今の試合は破棄されます。</p>
+        <div class="pause-actions">
+          <button id="pause-quit-yes" type="button" class="pause-quit-btn">やめる</button>
+          <button id="pause-quit-no" type="button" class="primary">やめない</button>
+        </div>
+      </div>
     </div>
   </div>
 </section>
@@ -272,6 +351,12 @@
 <script src="../src/data/deck5.js"></script>
 <script src="../src/data/deck6.js"></script>
 <script src="../src/data/specials.js"></script>
+<script src="../src/data/deck1-simple-redesign.js"></script>
+<script src="../src/data/deck2-simple-redesign.js"></script>
+<script src="../src/data/deck3-simple-redesign.js"></script>
+<script src="../src/data/deck4-simple-redesign.js"></script>
+<script src="../src/data/deck5-simple-redesign.js"></script>
+<script src="../src/data/deck6-simple-redesign.js"></script>
 <script src="../src/engine/game.js"></script>
 <script src="../src/engine/cpu.js"></script>
 <script src="ui-core.js"></script>

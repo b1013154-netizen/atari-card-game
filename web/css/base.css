@@ -19,11 +19,29 @@ body {
 }
 /* ヘッダーは設定画面でのみ表示（仕様4-1） */
 .app-header { padding: 14px 20px 4px; }
-.app-header h1 { margin: 0; font-size: 22px; }
+.app-header h1 {
+  margin: 0; font-size: 22px;
+  font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
+  /* 設定画面の題字は金のグラデーション文字（書庫の扉の題字。
+     GPT相談2 §2：画面ごとの個性を共通素材の範囲で出す） */
+  color: transparent;
+  background: linear-gradient(180deg, #fff3c4 0%, #ffd94d 55%, #f0a832 100%);
+  -webkit-background-clip: text; background-clip: text;
+  letter-spacing: 0.06em;
+}
 .tagline { margin: 4px 0 0; color: #b9c6cf; font-size: 13px; }
 body:not([data-screen="screen-setup"]) .app-header { display: none; }
 .screen { padding: 12px 20px 28px; }
 .screen h2 { font-size: 18px }
+/* 設定画面の雰囲気（GPT相談2 §2：設定＝デッキの保管庫・魔法書庫）。
+   上部に暖色の灯りを落とし、素地を深い茶紺にして他の画面と分ける。
+   body の地色への重ねなので、他画面には影響しない */
+body[data-screen="screen-setup"] {
+  background:
+    radial-gradient(90% 34% at 50% 0%, rgba(255,180,90,0.10), rgba(255,180,90,0) 70%),
+    linear-gradient(180deg, #171231 0%, #0d0b20 55%, #07081a 100%);
+  background-attachment: fixed;
+}
 
 /* ===== 共通ボタン =====
    質感（ボタン素材化、先行修正）：平らな単色＋細枠の「Office文書」風をやめ、
@@ -33,15 +51,18 @@ body:not([data-screen="screen-setup"]) .app-header { display: none; }
    min-height・border-radius）は従来値のまま変えていない。質感は
    background の層グラデーション＋石目（repeating-linear-gradient）と
    box-shadow の内側ライン（彫り込みの二重線・上面の光・下面の影）で作る。
-   ラベルのフォントは Reggae One（ボタン専用。本文・カード文には使わない）。 */
+   ラベルのフォントは Reggae One（ボタン専用。本文・カード文には使わない）。
+   ※石目に使っていた 4px 周期の repeating-linear-gradient は、実機・
+   エミュレーションのスケーリングでモアレ状の横縞に見えたため全廃した
+   （静止画準拠QA再レビュー欠陥3）。石の質感は階調グラデーションと
+   内側の影だけで作る。 */
 button {
   font: inherit; font-size: 14px; padding: 7px 14px; border-radius: 8px;
   font-family: "Reggae One", "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-  border: 1px solid #93a9bc;
+  border: 1px solid #8f96c4;
   background:
     linear-gradient(180deg, rgba(255,255,255,0.14), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
-    linear-gradient(180deg, #4c6076 0%, #33465a 52%, #27394c 100%);
+    linear-gradient(180deg, #3b4076 0%, #282c56 52%, #1c1f42 100%);
   color: #f7f2df; cursor: pointer; min-height: 40px;
   text-shadow: 0 1px 2px rgba(0,0,0,0.6);
   box-shadow:
@@ -53,16 +74,14 @@ button {
 button:hover:not(:disabled) {
   background:
     linear-gradient(180deg, rgba(255,255,255,0.20), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
-    linear-gradient(180deg, #5a7189 0%, #3d546c 52%, #2f435a 100%);
-  border-color: #aec3d6;
+    linear-gradient(180deg, #484e8c 0%, #323763 52%, #242850 100%);
+  border-color: #aab1dd;
 }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary {
   border-color: #d9a83f;
   background:
     linear-gradient(180deg, rgba(255,225,150,0.16), rgba(255,225,150,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
     linear-gradient(180deg, #54432a 0%, #3c2f1c 55%, #2b2113 100%);
   color: #ffeec2;
   box-shadow:
@@ -74,7 +93,6 @@ button.primary {
 button.primary:hover:not(:disabled) {
   background:
     linear-gradient(180deg, rgba(255,225,150,0.24), rgba(255,225,150,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.03) 2px 4px),
     linear-gradient(180deg, #63502f 0%, #47371f 55%, #33271a 100%);
   border-color: #eec25e;
 }
@@ -83,7 +101,6 @@ button.cancel {
   border-color: #8d7373;
   background:
     linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.02) 2px 4px),
     linear-gradient(180deg, #57494a 0%, #403638 55%, #2f2729 100%);
   color: #e8d9d5;
   box-shadow:
@@ -95,7 +112,6 @@ button.cancel {
 button.cancel:hover:not(:disabled) {
   background:
     linear-gradient(180deg, rgba(255,255,255,0.13), rgba(255,255,255,0) 42%),
-    repeating-linear-gradient(0deg, rgba(255,255,255,0.02) 0 2px, rgba(0,0,0,0.02) 2px 4px),
     linear-gradient(180deg, #665557 0%, #4a3d3f 55%, #382e30 100%);
   border-color: #a88989;
 }

@@ -1,360 +1,200 @@
-/* css/components.css ― モーダル等の共通部品と、画面共通のレスポンシブ調整（メディアクエリ群）。 */
+/* css/components.css ― モーダル・側面シート・対戦画面の配置（再構築 rev.2）。
+   配置の原則：対戦画面は全幅で「盤」を主役にする。側面シートは
+   常設サイドバーではなく、全幅で引き出し（ドロワー）として出す
+   （C-06：常設サイドバー廃止）。モーダルのボタンは系統2ピル、
+   取消は系統6（文字のみ）。
+   旧来の画面高さ帯ごとの調整表（gm-declare/gm-discard の個別圧縮など）は
+   盤の寸法予算（battle.css）に置き換えて廃止した。 */
+
+/* ===== 対戦画面の骨格 ===== */
+.game-layout { display: block; height: 100%; }
+.game-main { min-width: 0; height: 100%; }
+
+/* ===== 側面シート（全幅ドロワー） ===== */
+.game-side {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 40;
+  width: min(430px, 94vw);
+  transform: translateX(105%);
+  transition: transform 0.25s ease;
+  background:
+    linear-gradient(180deg, #23264d 0%, #171a3c 55%, #10122a 100%);
+  border-left: 1px solid rgba(201,162,39,0.5);
+  box-shadow: -14px 0 40px rgba(0,0,0,0.5);
+  overflow-y: auto; padding: 14px 14px 24px;
+}
+.game-side.open { transform: translateX(0); }
+/* 開いているパネルだけを表示する（data-open の種類で切り替える） */
+.game-side[data-open="progress"] .side-progress { display: block; }
+.game-side[data-open="progress"] .side-log,
+.game-side[data-open="progress"] .side-detail { display: none; }
+.game-side[data-open="log"] .side-log { display: block; }
+.game-side[data-open="log"] .side-progress,
+.game-side[data-open="log"] .side-detail { display: none; }
+.game-side[data-open="detail"] .side-detail { display: block; }
+.game-side[data-open="detail"] .side-progress,
+.game-side[data-open="detail"] .side-log { display: none; }
+/* 詳細シートはモーダルより上に出す（質問の選択肢カードの詳細を見る） */
+.game-side.detail-above-modal { z-index: 70; }
+.sheet-backdrop {
+  position: fixed; inset: 0; z-index: 39;
+  background: rgba(5,6,15,0.55);
+}
+.sheet-close { min-height: 40px; }
+.sheet-close-btn {
+  background: none; border: none; box-shadow: none;
+  color: #cfd6f5; font-size: 14px; min-height: 36px; padding: 0 8px;
+  text-decoration: underline; text-underline-offset: 3px;
+}
+.sheet-close-btn:hover:not(:disabled) { background: none; color: #fff; }
+
+/* ===== 一時停止シート（対戦メニュー。管理表 B-38） =====
+   側面シートと同じ右ドロワーの作法だが、詳細・進捗・ログのドロワー
+   （.game-side）とは独立に開閉する（開いている間は CPU 再生を止める。
+   実装は ui-battle.js の openPauseMenu／closePauseMenu） */
+.pause-backdrop {
+  position: fixed; inset: 0; z-index: 44;
+  background: rgba(5,6,15,0.55);
+}
+.pause-backdrop[hidden] { display: none; }
+.pause-sheet {
+  position: fixed; top: 0; right: 0; bottom: 0; z-index: 45;
+  width: min(430px, 94vw);
+  transform: translateX(105%);
+  transition: transform 0.25s ease;
+  overflow-y: auto; padding: 14px 14px 24px;
+  pointer-events: none;
+}
+.pause-sheet.open { transform: translateX(0); pointer-events: auto; }
+.pause-panel { margin-bottom: 0; }
+.pause-sheet .field { margin-bottom: 16px; }
+.pause-sheet .field:last-of-type { margin-bottom: 4px; }
+.pause-actions { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+.pause-actions button { min-height: 48px; width: 100%; }
+
+/* ===== CPU進行の障害表示（failCpuTurn 専用） =====
+   通常モーダルとは独立した全面表示。モーダル基盤が壊れている
+   場合でも出せるよう、専用の位置・重なりで組み立てる */
+.cpu-failure-notice {
+  position: fixed; inset: 0; z-index: 90;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 14px; padding: 24px; text-align: center;
+  background: rgba(5,6,15,0.88); color: #f2f4ff;
+}
+.cpu-failure-title { font-size: 19px; font-weight: bold; margin: 0; }
+.cpu-failure-text { font-size: 14px; line-height: 1.7; margin: 0; max-width: 420px; }
+.cpu-failure-notice button { min-height: 48px; min-width: 200px; }
+/* 離脱ボタンは通常色のままにせず、危険操作と分かる赤系の縁にする */
+.pause-quit-btn {
+  border-color: rgba(255,120,90,0.75); color: #ffb3a3;
+}
+.pause-confirm-text { font-size: 15px; line-height: 1.6; margin: 6px 0 2px; }
+
 /* ===== モーダル ===== */
 .modal-backdrop {
-  position: fixed; inset: 0; background: rgba(10, 16, 20, 0.72);
-  display: flex; align-items: center; justify-content: center; z-index: 50; padding: 16px;
+  position: fixed; inset: 0; z-index: 60; background: rgba(8,14,12,0.72);
+  display: flex; align-items: center; justify-content: center; padding: 16px;
 }
+.modal-backdrop[hidden] { display: none; }
 .modal {
-  background: #2b414f; border-radius: 12px; padding: 18px 20px; max-width: 640px; width: 100%;
-  max-height: 88vh; overflow-y: auto; box-shadow: 0 8px 40px rgba(0,0,0,0.5);
+  width: min(560px, 100%); max-height: 88vh; overflow-y: auto;
+  /* 小物入れ型の箱：彫金フレームの内側に濃紺の石パネル */
+  background:
+    linear-gradient(180deg, #23264d 0%, #171a3c 55%, #10122a 100%);
+  border: 1px solid rgba(201,162,39,0.55); border-radius: 14px;
+  padding: 18px;
+  box-shadow:
+    inset 0 0 0 1px rgba(0,0,0,0.45),
+    inset 0 1px 0 rgba(255,255,255,0.10),
+    inset 0 0 40px rgba(0,0,0,0.35),
+    0 18px 50px rgba(0,0,0,0.65);
   display: flex; flex-direction: column;
 }
-.modal h3 { margin: 0 0 10px; font-size: 16px; }
+.modal h3 { margin: 0 0 10px; font-size: 17px; color: #ffe9a8; }
 #modal-body { overflow-y: auto; }
+.modal-body { font-size: 14px; }
+.modal-body .row { display: flex; align-items: center; gap: 8px; margin: 8px 0; flex-wrap: wrap; }
+.modal-body .row button { flex: 1; min-width: 120px; min-height: 48px; }
 .modal-actions {
-  display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap;
-  position: sticky; bottom: 0; background: #2b414f; padding-top: 10px;
+  display: flex; gap: 10px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap;
+  position: sticky; bottom: 0; background: #171a3c; padding-top: 10px;
 }
-.modal-actions button { min-height: 48px; }
 .modal-actions button.primary { order: 2; margin-left: auto; }
 .modal-actions button:not(.primary) { order: 1; }
-.modal .card-row { margin-top: 8px; }
-/* 広い画面でモーダル表示中に詳細レーンを手前へ（第2次仕様7-3） */
-.game-side.detail-above-modal { position: relative; z-index: 70; }
-.score-table { width: 100%; border-collapse: collapse; font-size: 13px; margin: 8px 0; }
-.score-table th, .score-table td { border: 1px solid #3c5568; padding: 5px 8px; text-align: left; }
-.score-table th { background: #243845; }
-.result-big { font-size: 20px; font-weight: bold; margin: 6px 0; }
+/* モーダルのボタンは系統2ピル。主ボタンは金の細縁、取消は系統6 */
+.modal-actions button,
+.modal-body .row button {
+  border-radius: 999px; min-height: 48px; font-size: 15px;
+  padding: 0 22px;
+  border: 1px solid #9aa1cf;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.15), rgba(255,255,255,0) 45%),
+    linear-gradient(180deg, #3b4076 0%, #282c56 55%, #1c1f42 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(8,14,20,0.5),
+    inset 0 1px 0 rgba(255,255,255,0.20),
+    0 3px 10px rgba(0,0,0,0.45);
+}
+.modal-actions button.primary,
+.modal-body .row button.primary {
+  border-color: #d9a83f; color: #ffeec2;
+  background:
+    linear-gradient(180deg, rgba(255,225,150,0.18), rgba(255,225,150,0) 45%),
+    linear-gradient(180deg, #54432a 0%, #3c2f1c 55%, #2b2113 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(30,20,4,0.65),
+    inset 0 1px 0 rgba(255,225,150,0.35),
+    0 0 10px rgba(255,190,80,0.30),
+    0 3px 10px rgba(0,0,0,0.45);
+}
+.modal-actions button.cancel,
+.modal-body .row button.cancel {
+  background: none; border: none; box-shadow: none;
+  color: #cfd6f5; font-size: 14px; min-height: 44px; padding: 0 10px;
+  text-decoration: underline; text-underline-offset: 3px;
+  flex: 0 1 auto; min-width: 0;
+}
+.modal-actions button.cancel:hover:not(:disabled),
+.modal-body .row button.cancel:hover:not(:disabled) { background: none; color: #fff; }
+.modal-note { font-size: 12px; color: #b9c6cf; }
 
-/* ===== iPhone縦画面（〜980px）：100dvh固定グリッド ===== */
+/* モーダル内の自分の手札帯（feedback3-2）：サーチ系の選択モーダルは
+   画面全体を覆うため、モーダルの末尾に手札をチップで併記する。
+   名前＋系統バッジ（色と1文字）＋使用済み注記までを1チップにする */
+#modal-body .modal-hand {
+  margin-top: 14px; padding-top: 10px;
+  border-top: 1px solid rgba(201,162,39,0.35);
+}
+.modal-hand-label { font-size: 12px; color: #b9c6cf; margin-bottom: 6px; }
+.modal-hand-row {
+  display: flex; flex-wrap: wrap; gap: 5px;
+  max-height: 92px; overflow-y: auto;
+}
+.mh-chip {
+  display: inline-flex; align-items: center; gap: 4px;
+  font-size: 12px; line-height: 1.5; color: #f2f0e9;
+  padding: 2px 9px 2px 3px; border-radius: 999px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(154,161,207,0.5);
+  white-space: nowrap;
+}
+.mh-chip.spent { opacity: 0.55; }
+.mh-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; border-radius: 50%; flex: 0 0 auto;
+  font-size: 10px; font-weight: bold; color: #fff;
+}
+
+/* 窄い画面ではモーダルを下端シートにする */
 @media (max-width: 980px) {
-  body[data-screen="screen-game"] { overflow: hidden; }
-  /* 高さの基準は svh（ツールバー表示時の最小ビューポート）を最終値にする。
-     100vh は iOS Safari ではツールバーが隠れた状態の高さになり、下端のドックが
-     ツールバーの裏に隠れる。dvh は追従するが端末世代で挙動差があるため中間に置き、
-     「見えている範囲を超えない」svh で確定させる（この画面はページスクロールが
-     無くツールバーは常時表示なので、実用上 svh ≒ 表示領域になる）。 */
-  #screen-game { height: 100vh; height: 100dvh; height: 100svh; padding: 0; }
-  .game-layout { display: block; height: 100%; }
-  .game-main {
-    height: 100%; display: grid; gap: 6px;
-    grid-template-rows: auto auto minmax(0, 1fr) auto auto auto;
-    padding: 8px 5px calc(8px + env(safe-area-inset-bottom));
-    /* 安全弁：固定行の合計が画面高を超えた場合でも、見切れたまま届かなく
-       ならないようメイン列自体がスクロールできるようにする（通常時は
-       内容が収まるためスクロールは発生しない）。 */
-    overflow-y: auto; overscroll-behavior-y: contain;
-    -webkit-overflow-scrolling: touch;
-  }
-  /* グリッドの子は min-width: 0 を明示しないと、内側の nowrap な内容
-     （横スクロール前提の棚・宣言バー、完了リスト等）の min-content に
-     引っ張られて列幅より広がり、右端が見切れる／スクローラーの箱自体が
-     コンテンツ幅まで広がってスクロールできなくなる（特に WebKit の
-     min-content 計算が絡む端末で顕在化する）。 */
-  .game-main > * { min-width: 0; }
-  .status-bar { min-height: 40px; }
-  .match-bar { padding: 6px 10px; gap: 10px; }
-  .log-open { display: inline-flex; align-items: center; min-height: 40px; flex: 0 0 auto; }
-  .game-main { border-radius: 0; }
-  /* 相手ゾーンはリーダー帯＋完成ストリップの実寸で決まる（第2次仕様5-4） */
-  .opponent-zone { padding: 6px 0; }
-  /* 中央は可変行いっぱいに広げ、山札・捨て札を中央寄せ */
-  .center-zone { min-height: 0; overflow: hidden; justify-content: center; }
-  .piles-row { align-items: center; }
-  /* 進捗サマリ帯 */
-  .progress-summary {
-    display: flex; gap: 6px; align-items: center; width: 100%; min-height: 40px;
-    /* ボタン素材化：石地の質感に合わせる。中身は進捗データ（短いラベルでは
-       ない）ため、フォントは本文のままにする。寸法・border幅は従来どおり */
-    background:
-      linear-gradient(180deg, rgba(255,255,255,0.12), rgba(255,255,255,0) 42%),
-      repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0 2px, rgba(0,0,0,0.025) 2px 4px),
-      linear-gradient(180deg, #42566c 0%, #2f4356 55%, #263747 100%);
-    border: 1px solid #5d7488; border-radius: 8px;
-    box-shadow:
-      inset 0 0 0 1px rgba(8,14,20,0.5),
-      inset 0 1px 0 rgba(255,255,255,0.16),
-      inset 0 -3px 5px rgba(0,0,0,0.3);
-    font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", Meiryo, sans-serif;
-    text-shadow: none;
-    padding: 5px 10px; overflow: hidden; white-space: nowrap; text-align: left;
-  }
-  .progress-summary .ps-label { font-size: 12px; color: #b9c6cf; flex: 0 0 auto; }
-  .ps-chip {
-    flex: 0 0 auto; background: #385263; border-radius: 999px; padding: 4px 10px; font-size: 12px;
-    line-height: 1.3;
-  }
-  .ps-chip.completable { background: #2e6b46; font-weight: bold; }
-  .ps-chip.done { background: #31597e; }
-  /* リーチのチップ（UI再設計3 仕様3項）：金色に発光させる */
-  .ps-chip.reach { background: #8a6d1e; font-weight: bold; box-shadow: 0 0 8px rgba(255,217,77,0.6); }
-  /* ターン終了の丸ボタンは小画面でも右端中央に常駐（仕様2項）。
-     グリッド行には数えず、絶対配置で浮かせるため縦予算には影響しない */
-  .end-turn-btn { width: 60px; height: 60px; min-height: 60px; font-size: 12px; right: 8px; }
-  /* 「ほか◯件」チップ（UI-M04）：後続候補の件数の明示 */
-  .ps-chip.ps-more { background: transparent; border: 1px dashed #54687a; color: #b9c6cf; }
-  .player-zone { padding: 8px 0; }
-  /* ドックはグリッド最終行＝最下部固定 */
-  .action-dock { border-radius: 10px; }
-  /* 進捗・ログはボトムシート */
-  .sheet-backdrop {
-    position: fixed; inset: 0; background: rgba(10,16,20,0.6); z-index: 39;
-  }
-  .game-side {
-    position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
-    max-height: 78dvh; max-height: 78svh; overflow-y: auto; background: #243845;
-    border-radius: 16px 16px 0 0; padding: 12px 14px calc(12px + env(safe-area-inset-bottom));
-    transform: translateY(105%); transition: transform 0.2s ease;
-    box-shadow: 0 -8px 40px rgba(0,0,0,0.5);
-  }
-  .game-side.open { transform: none; }
-  .game-side .panel { background: transparent; padding: 0; margin-bottom: 0; border-radius: 0; }
-  .game-side[data-open="progress"] .log-panel { display: none; }
-  .game-side[data-open="log"] .progress-sheet { display: none; }
-  /* カード詳細も同じボトムシートで開く（第2次仕様7-3） */
-  .game-side[data-open="progress"] .detail-panel,
-  .game-side[data-open="log"] .detail-panel { display: none; }
-  .game-side[data-open="detail"] .progress-sheet,
-  .game-side[data-open="detail"] .log-panel { display: none; }
-  /* モーダルの選択中に詳細を開いたときはモーダルより手前に出す */
-  .game-side.detail-above-modal { z-index: 70; }
-  .sheet-close { display: inline-flex; align-items: center; min-height: 40px; }
-  .game-log { height: 42dvh; height: 42svh; }
-  /* モーダルはボトムシート型 */
   .modal-backdrop { align-items: flex-end; padding: 0; }
-  .modal {
-    width: 100%; max-width: none; max-height: 86dvh; max-height: 86svh;
-    border-radius: 16px 16px 0 0; padding: 16px 16px calc(12px + env(safe-area-inset-bottom));
-  }
-}
-/* 背の低い画面（375×667等）では各ゾーンを段階的に縮めて、
-   固定行の合計が画面高に収まるようにする。中央ゾーンは overflow: hidden の
-   ため、1fr 行が内容より小さいと山札・捨て札がそのまま見切れる。ここでの
-   縮小はその防止が目的。手札ラックのカード高は第2次仕様5-3の実寸
-   （2段時63〜70px／1段時最大104px）が下限で、ここでは縮めない。 */
-@media (max-width: 980px) and (max-height: 720px) {
-  .game-main { gap: 3px; padding: 5px 5px calc(5px + env(safe-area-inset-bottom)); }
-  /* ステータス行は1行に固定する（QA欠陥1対応：360px幅で span が折り返して
-     行高が膨らむケースをなくす。第2 span は ellipsis で切り詰める） */
-  .status-bar { min-height: 34px; }
-  .log-open { min-height: 34px; }
-  .match-bar { padding: 4px 10px; flex-wrap: nowrap; }
-  .match-bar .sub-info { font-size: 12px; white-space: nowrap; }
-  .match-bar .sub-info:last-child { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-  .opponent-zone { padding: 4px 0; }
-  .opp-backs { height: 32px; }
-  .back-sliver { height: 32px; }
-  .progress-summary { min-height: 30px; padding: 3px 10px; }
-  .ps-chip { padding: 3px 10px; }
-  .player-zone { padding: 4px 0; }
-  .shelf-row { margin: 0 0 2px; }
-  .discard-pile .card { width: 54px; }
-  .deck-visual { width: 50px; height: 70px; }
-  .turn-banner { padding: 4px 8px; font-size: 14px; }
-  .special-chip { min-height: 40px; padding: 4px 10px; }
-  .sort-btn { min-height: 36px; }
-  .action-dock { padding: 6px 10px; gap: 4px; }
-  /* リーダー帯は情報2行（名前行＋状態行）に収める（QA欠陥1対応：
-     相手のスペシャル残りは完成ストリップ行へ移設済み）。帯の高さは
-     肖像48pxと情報行（18＋12）×行高係数1.5＝45px の大きい方＝48pxで確定 */
-  .leader-portrait { width: 48px; height: 48px; }
-  .leader-portrait.small { width: 36px; height: 36px; }
-  .leader-portrait .leader-initial { font-size: 22px; }
-  .leader-portrait.small .leader-initial { font-size: 17px; }
-  .leader-score { font-size: 18px; }
-  .zone-status { font-size: 12px; }
-  .leader-bubble { left: 62px; }
-  .completed-strip-wrap { margin-top: 4px; }
-  .completed-strip { min-height: 34px; }
-  .set-mini { width: 26px; height: 30px; }
-  /* 中央はバナーを山の横に並べ、縦の積み上げをやめる */
-  .center-zone { flex-direction: row; align-items: center; gap: 8px; padding: 3px 0; }
-  .center-zone .turn-banner { flex: 1; }
-  .center-zone .piles-row { flex: 0 0 auto; }
-  /* 横並び時は山のラベル（「山札」「捨て札の一番上」）を省く。残り枚数の
-     数字と、表向きの捨て札カード自体で判別できるため、ラベル分の約21pxを
-     中央ゾーンの余裕に回す（QA項目3：667px級で通常時・宣言時とも
-     「中央トラック ≧ 必要量」を満たすための表示系の圧縮）。 */
-  .center-zone .pile-label { display: none; }
-}
-/* さらに低い画面（〜640px：SE系でブラウザUI表示時など） */
-@media (max-width: 980px) and (max-height: 640px) {
-  .game-main { gap: 3px; padding-top: 5px; }
-  .status-bar { min-height: 32px; }
-  .log-open { min-height: 32px; }
-  .match-bar { padding: 5px 10px; }
-  .opponent-zone { padding: 6px 0; }
-  .opp-backs { height: 30px; }
-  .back-sliver { height: 30px; }
-  .progress-summary { min-height: 36px; }
-  .player-zone { padding: 6px 0; }
-  .special-chip { min-height: 40px; font-size: 12px; }
-  .sort-btn { min-height: 32px; }
-  .deck-visual { width: 44px; height: 62px; }
-  .discard-pile .card { width: 50px; }
-  .leader-portrait { width: 44px; height: 44px; }
-  .leader-portrait.small { width: 34px; height: 34px; }
-  .leader-score { font-size: 18px; }
-  .leader-bubble { left: 58px; }
-  .turn-banner { font-size: 13px; padding: 3px 8px; }
-  .action-dock { padding: 6px 8px; }
-}
-/* 宣言バーが出ている間はドックが約60px伸びるぶん、短い画面では中央の山を
-   さらに縮め、あわせてプレイヤーゾーン側（スペシャル棚・進捗帯・完成
-   ストリップ）も少し縮めて見切れを防ぐ。操作系（ドックのボタン48px／
-   宣言主ボタン54px、手札ラックのカード実寸）は縮めない。
-   宣言状態の伝達は :has() でなく、renderActions() が .game-main に付ける
-   .gm-declare クラスで行う（QA欠陥1対応：:has 非対応の旧Safari等でも
-   宣言時の圧縮が効くようにするため）。 */
-@media (max-width: 980px) and (max-height: 720px) {
-  .game-main.gm-declare .deck-visual { width: 40px; height: 52px; }
-  .game-main.gm-declare .discard-pile .card { width: 38px; }
-  .game-main.gm-declare .special-chip { min-height: 36px; font-size: 12px; }
-  .game-main.gm-declare .special-chip small { font-size: 9px; }
-  .game-main.gm-declare .progress-summary { min-height: 28px; }
-  .game-main.gm-declare .completed-strip { min-height: 30px; }
-  .game-main.gm-declare .set-mini { width: 24px; height: 26px; }
-}
-/* 最も低い画面（〜640px高）×宣言時の追加圧縮（QA再レビューの条件付き合格
-   への対応）。QAの厳しい側のモデル（完成ストリップ実高＝set-mini＋set の
-   padding＋border＋strip の padding、≤640帯のゾーンpadding 6px）では、
-   640px高・390px幅・宣言時・両ストリップに組があるケースで中央残りが
-   必要量を 4.5px 下回った。667px高の帯域は余裕があるため触らず、
-   この帯域×宣言時に限って固定行を約31px追加で圧縮する。内訳：
-   行間 gap 3→2px（−5）、相手肖像 44→40px（−4、帯は情報行39pxが下限）、
-   完成ストリップは set-mini 26→22px＋組 padding 3→2px（1組 −6、両ゾーン
-   で −12）、ストリップ行の margin-top 4→2px（−2×2）、スペシャル棚チップ
-   の padding 4→3px＋min-height 36→34px（実高 36.3→34.3 で −2）、
-   進捗帯 min-height 28→26px＋チップ padding 3→2px（−2）、ドックの
-   padding 6→5px（−2）。操作系（ボタン48px／宣言主ボタン54px）と手札
-   ラックのカード実寸は従来どおり縮めない。 */
-@media (max-width: 980px) and (max-height: 640px) {
-  .game-main.gm-declare { gap: 2px; }
-  .game-main.gm-declare .leader-portrait:not(.small) { width: 40px; height: 40px; }
-  .game-main.gm-declare .leader-bubble { left: 54px; }
-  .game-main.gm-declare .completed-strip-wrap { margin-top: 2px; }
-  .game-main.gm-declare .completed-set { padding-top: 2px; padding-bottom: 2px; }
-  .game-main.gm-declare .set-mini { height: 22px; }
-  .game-main.gm-declare .special-chip { min-height: 34px; padding-top: 3px; padding-bottom: 3px; }
-  .game-main.gm-declare .progress-summary { min-height: 26px; }
-  .game-main.gm-declare .ps-chip { padding-top: 2px; padding-bottom: 2px; }
-  .game-main.gm-declare .action-dock { padding-top: 5px; padding-bottom: 5px; }
-}
-/* 高さ721〜840px帯（iPhone 12/13 mini の812px等）の全状態圧縮
-   （再設計3 QA D-01対応）。この帯は ≤720px帯の圧縮が効かず、固定行の
-   合計＋中央の縦積み必要量（約172px）が画面高を超え、812pxでは通常時
-   でも中央の山が切れる（QAアンカー：通常は835px以上でないと収まらない）。
-   ≤720px帯で実績のある手法（中央を横並びにしてラベルを省く＋固定行の
-   圧縮）を、この帯に限り全状態へ中程度に適用する。内訳（390px幅基準）：
-   固定行 −63px（行間gap 6→4で−10、相手肖像 76→60で−16、完成ストリップ
-   set-mini 40→34高＋行margin 6→4で両ゾーン計−16、プレイヤー帯は
-   スコア 24→20px と小肖像 48→42で−5、ゾーンpadding −8、進捗帯
-   min-height 40→36で−4、スペシャル棚チップ min-height 48→44で−4）、
-   中央の必要量は横並び化と山の縮小（山札 56×78／捨て札 64幅）で
-   約172→約96px。操作系（ボタン48px／宣言54px）と手札ラックのカード
-   実寸は縮めない。841px以上は従来の見た目を維持する（QAで通常+9等を
-   確認済みの帯域には触らない）。 */
-@media (max-width: 980px) and (min-height: 721px) and (max-height: 840px) {
-  .game-main { gap: 4px; }
-  .opponent-zone { padding: 4px 0; }
-  .player-zone { padding: 6px 0; }
-  .leader-portrait { width: 60px; height: 60px; }
-  .leader-portrait.small { width: 42px; height: 42px; }
-  .leader-score { font-size: 20px; }
-  .leader-bubble { left: 76px; }
-  .completed-strip-wrap { margin-top: 4px; }
-  .completed-strip { min-height: 36px; }
-  .set-mini { width: 26px; height: 34px; }
-  .progress-summary { min-height: 36px; }
-  .special-chip { min-height: 44px; }
-  /* 中央はバナーを山の横に並べ、ラベルを省く（≤720px帯と同じ手法） */
-  .center-zone { flex-direction: row; align-items: center; gap: 8px; padding: 3px 0; }
-  .center-zone .turn-banner { flex: 1; }
-  .center-zone .piles-row { flex: 0 0 auto; }
-  .center-zone .pile-label { display: none; }
-  .deck-visual { width: 56px; height: 78px; }
-  .discard-pile .card { width: 64px; }
-}
-/* 高さ721〜900px帯×宣言可能時／捨て札モード時の追加圧縮（D-01の主修正）。
-   QA実測では宣言時の固定行が最も重く（390×844で固定723px＋必要172px、
-   721pxでは約174px不足）、捨て札モードも同帯で不足する。宣言／捨て札の
-   状態クラス（.gm-declare／.gm-discard）が付いた時だけ、≤720／≤640帯の
-   gm-declare 圧縮と同じ考え方で固定行と中央を強く圧縮する。内訳
-   （390px幅基準）：固定行 −109px（行間gap 6→3で−15、相手肖像 76→48で
-   −28、スコア 24→18＋小肖像 48→36で自帯−8、完成ストリップ set-mini
-   30高＋min-height 32＋行margin 6→3で両ゾーン計−26、進捗帯 min-height
-   40→30で−10、スペシャル棚チップ min-height 48→40で−8、ゾーンpadding
-   −10、ドックpadding −4）、中央の必要量は横並び化＋山の縮小（山札
-   50×70／捨て札 54幅）で約172→約82px。合計の余裕は約199pxで、帯の下端
-   721pxでも宣言時＋25px／捨て札時＋62px（ラベル2行折返しでも＋43px）を
-   確保する。901px以上は圧縮なしでも宣言時が収まるため対象外。
-   操作系（ボタン48px／宣言54px）と手札ラックのカード実寸は縮めない。 */
-@media (max-width: 980px) and (min-height: 721px) and (max-height: 900px) {
-  .game-main.gm-declare, .game-main.gm-discard { gap: 3px; }
-  .game-main.gm-declare .opponent-zone, .game-main.gm-discard .opponent-zone { padding: 4px 0; }
-  .game-main.gm-declare .player-zone, .game-main.gm-discard .player-zone { padding: 5px 0; }
-  .game-main.gm-declare .leader-portrait:not(.small),
-  .game-main.gm-discard .leader-portrait:not(.small) { width: 48px; height: 48px; }
-  .game-main.gm-declare .leader-portrait.small,
-  .game-main.gm-discard .leader-portrait.small { width: 36px; height: 36px; }
-  .game-main.gm-declare .leader-bubble, .game-main.gm-discard .leader-bubble { left: 64px; }
-  .game-main.gm-declare .leader-score, .game-main.gm-discard .leader-score { font-size: 18px; }
-  .game-main.gm-declare .completed-strip-wrap,
-  .game-main.gm-discard .completed-strip-wrap { margin-top: 3px; }
-  .game-main.gm-declare .completed-strip,
-  .game-main.gm-discard .completed-strip { min-height: 32px; }
-  .game-main.gm-declare .set-mini, .game-main.gm-discard .set-mini { width: 26px; height: 30px; }
-  .game-main.gm-declare .progress-summary,
-  .game-main.gm-discard .progress-summary { min-height: 30px; padding-top: 3px; padding-bottom: 3px; }
-  .game-main.gm-declare .ps-chip, .game-main.gm-discard .ps-chip { padding-top: 2px; padding-bottom: 2px; }
-  .game-main.gm-declare .special-chip,
-  .game-main.gm-discard .special-chip { min-height: 40px; padding-top: 4px; padding-bottom: 4px; }
-  .game-main.gm-declare .action-dock,
-  .game-main.gm-discard .action-dock { padding-top: 6px; padding-bottom: 6px; }
-  .game-main.gm-declare .center-zone, .game-main.gm-discard .center-zone {
-    flex-direction: row; align-items: center; gap: 8px; padding: 3px 0;
-  }
-  .game-main.gm-declare .center-zone .turn-banner,
-  .game-main.gm-discard .center-zone .turn-banner { flex: 1; }
-  .game-main.gm-declare .center-zone .piles-row,
-  .game-main.gm-discard .center-zone .piles-row { flex: 0 0 auto; }
-  .game-main.gm-declare .center-zone .pile-label,
-  .game-main.gm-discard .center-zone .pile-label { display: none; }
-  .game-main.gm-declare .deck-visual, .game-main.gm-discard .deck-visual { width: 50px; height: 70px; }
-  .game-main.gm-declare .discard-pile .card,
-  .game-main.gm-discard .discard-pile .card { width: 54px; }
+  .modal { width: 100%; max-height: 92vh; max-height: 92svh; border-radius: 16px 16px 0 0; padding: 16px; }
+  .modal-body .card-row { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 6px; }
 }
 
-/* ===== モーダルボタンの画像フレーム化（ボタン画像フレーム化） =====
-   主ボタン＝主フレーム（btn-primary.webp）、副ボタン＝副フレーム
-   （btn-sub.webp）を border-image（slice 上下18%／左右15%、fill）で
-   見た目そのものにする。方式の詳細は settings.css の同名セクション
-   冒頭コメント参照。モーダルボタンの外寸（min-height 48px・並び・
-   order）は従来のまま変えていない。取消（.cancel）は副フレームの
-   上に減彩を重ね、主張を落とした役割を保つ。 */
-.modal-actions button.primary {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-primary.webp') 18% 15% fill stretch;
-  padding: 0 24px; color: #ffe9a8;
-  text-shadow: 0 2px 4px rgba(0,0,0,0.75), 0 0 14px rgba(150,110,255,0.35);
-}
-.modal-actions button:not(.primary) {
-  background: radial-gradient(120% 130% at 50% 40%, #2b2e57 0%, #1a1c3d 55%, #10122a 100%);
-  border-style: solid; border-color: transparent; border-width: 10px 23px; border-radius: 0;
-  -webkit-border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
-  border-image: url('../art/btn-sub.webp') 18% 15% fill stretch;
-  padding: 0 24px; color: #ffe9a8;
-  text-shadow: 0 1px 3px rgba(0,0,0,0.75);
-}
-.modal-actions button.cancel { filter: saturate(0.45); color: #e8d9d5; }
-.modal-actions button.primary:hover:not(:disabled),
-.modal-actions button:not(.primary):hover:not(:disabled) {
-  filter: brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
-}
-.modal-actions button.cancel:hover:not(:disabled) {
-  filter: saturate(0.45) brightness(1.08) drop-shadow(0 0 8px rgba(150,110,255,0.35));
-}
-.modal-actions button:active:not(:disabled) { transform: translateY(1px); }
-.modal-actions button:disabled { opacity: 1; filter: grayscale(0.5) brightness(0.62); }
+/* ===== 結果の大見出し（勝敗） ===== */
+.result-big { font-size: 30px; font-weight: bold; margin: 8px 0 4px; text-align: center; }
+
+/* ===== スコア表 ===== */
+.score-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 14px; }
+.score-table th, .score-table td { border: 1px solid rgba(201,162,39,0.35); padding: 5px 8px; text-align: center; }
+.score-table th { background: rgba(27,30,66,0.8); }

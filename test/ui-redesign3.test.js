@@ -353,7 +353,11 @@ async function answerModal(w) {
             var hc = d6.querySelector('#my-hand .card');
             if (hc) click(w6, hc);
           } else {
-            var ok = btnByText(d6.getElementById('action-bar'), '確定してターンを終える');
+            // デザイン再設計（GPT相談2 §3-2）：捨て札モードの確定は
+            // ドックの大きなボタンから右端の終了メダリオンへ一本化した。
+            // ドック側ボタンが無い場合はメダリオン（確定状態）を押す
+            var ok = btnByText(d6.getElementById('action-bar'), '確定してターンを終える') ||
+              d6.getElementById('end-turn-btn');
             if (ok && !ok.disabled) click(w6, ok);
           }
           await sleep(50);

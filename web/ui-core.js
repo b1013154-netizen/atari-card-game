@@ -23,16 +23,48 @@
 
   // ===== セッション =====
   // opts: { mode:'simple'|'advanced', deckId, length:'quick'|'short'|'standard',
-  //         choiceDraw:bool, cpuLevel:'weak'|'normal'|'strong', seed }
+  //         choiceDraw:bool, cpuLevel:'weak'|'normal'|'strong', seed,
+  //         proto:{ simpleFx:'redesign', market:bool, explore:bool },
+  //         mainline:bool }
   // 戻り値の session.state がエンジンのゲーム状態そのもの。
+  // proto は試作比較ビルド（web/compare.html）専用の指定。通常導線
+  // （index.html）からは決して渡されず、その場合は従来どおり製品用
+  // createMatch だけを使う。proto がある場合のみ、試作設定を
+  // createMatchForTest 経由でエンジンへ渡す（製品用 createMatch の
+  // 「試作設定は指定できない」という制限自体は緩めない）。
+  // mainline は本線（index.html）の通常導線が渡す指定（ui-rebuild-design
+  // §6-10）。全部入りは全デッキへ製品化済みのため（all-decks-redesign
+  // -spec.md）、シンプル版では全デッキで3設定（効果再設計・公開市場・
+  // 汎用探索）を、上級版では公開市場・汎用探索のみ（効果は上級版の
+  // フル効果のまま）を、製品用 createMatch へそのまま渡す（個別の
+  // ON/OFF はしない）。
   function createSession(opts) {
-    var state = G.createMatch({
+    var matchOpts = {
       mode: opts.mode || 'simple',
       deckId: opts.deckId || 'deck1',
       length: opts.length || 'standard',
       choiceDraw: opts.choiceDraw !== false,
       seed: opts.seed == null ? 1 : opts.seed
-    });
+    };
+    var state;
+    if (opts.proto) {
+      if (opts.proto.simpleFx) matchOpts.simpleFx = opts.proto.simpleFx;
+      if (opts.proto.market) matchOpts.market = true;
+      if (opts.proto.explore) matchOpts.explore = true;
+      state = G.createMatchForTest(matchOpts);
+    } else {
+      if (opts.mainline) {
+        if (matchOpts.mode === 'simple') {
+          matchOpts.simpleFx = 'redesign';
+          matchOpts.market = true;
+          matchOpts.explore = true;
+        } else {
+          matchOpts.market = true;
+          matchOpts.explore = true;
+        }
+      }
+      state = G.createMatch(matchOpts);
+    }
     // levels[0] は「CPUターン中にプレイヤー側へ来た質問への自動応答」の
     // 判断レベルとして使う（'normal' 固定）。levels[1] が CPU の強さ。
     var levels = ['normal', opts.cpuLevel || 'normal'];
@@ -71,7 +103,20 @@
   // ただし非公開情報を開示する質問（query.discloses）では、画面側で
   // キャンセルさせないこと（Q-21：開示後のキャンセル不可）。
   function startAction(session, action) {
-    return { action: action, answers: [], done: false, error: null, query: null, queryHand: null };
+    return {
+      action: action, answers: [], done: false, error: null, query: null,
+      queryHand: null,
+      // runner の明示的な進行段階（GPT横展開 S-01）：executing →
+      // awaitingActivation／awaitingAnswer → completed／cancelled／failed。
+      // 画面側（ui-battle）が遷移させる。query の有無だけで進行を
+      // 判断しないための正本。
+      stage: 'executing',
+      // このアクションの解決中に非公開情報を開示する質問を一度でも
+      // 提示したか（Q-21 の横展開対策）。現在の質問の discloses だけで
+      // 取消可否を判断すると、1問目で開示→2問目（discloses:false）で
+      // 取消できてしまうため、提示側はこのフラグも見ること。
+      disclosedEver: false
+    };
   }
 
   function stepAction(session, runner) {
@@ -79,6 +124,9 @@
     var decide = function (player, query) {
       if (player !== session.human) return session.cpuDecide(player, query);
       if (idx < runner.answers.length) return runner.answers[idx++];
+      // これから画面に提示する質問が開示系なら、提示前に記録する
+      // （Q-21：開示した後の質問では取消不可。判定は提示側）
+      if (query && query.discloses) runner.disclosedEver = true;
       runner.query = query;
       // 質問が出た瞬間の手札を凍結して渡す。SUSPEND で巻き戻された後の
       // 状態では、効果解決中の手札（引いた直後など）と食い違うため、
@@ -152,12 +200,29 @@
     return cl(state);
   }
 
+  // CPUターンが「正常に終了した」と言える状態か（GPT技術レビュー
+  // F-02）。ラウンド／マッチが終わったか、手番がプレイヤーへ戻って
+  // ドローフェイズにあること。行動フェイズのまま current=1 で残る
+  // 状態は、未完了のターンを正常として採用しないための対象外。
+  function isCpuTurnEnded(st) {
+    if (!st) return false;
+    return (
+      st.phase === 'roundEnd' ||
+      st.phase === 'matchEnd' ||
+      (st.phase === 'draw' && st.current === 0)
+    );
+  }
+
   // プレビュー実行。戻り値：
   //   { steps: [{ action:{type,...}, state, notes:[...] }], finalState }
   // steps は「ドロー／スペシャル／宣言／カード効果／ターン終了」の
   // 成功したアクション単位。notes はそのアクション中に自動応答した
   // プレイヤー側質問の記録（従来の autoNotes と同じ形式）。
-  // 失敗時は null（呼び出し側は従来の一括実行にフォールバックする）。
+  // 失敗時は例外を投げる（従来は null を返して呼び出し側が握り、
+  // 一括実行フォールバックへ流れていた。GPT技術レビュー F-02／
+  // F-03補足：不完全な結果を正常として扱わず、複製状態で完了した
+  // ターンだけを採用する）。G.applyAction の差し替えは finally で
+  // 必ず復元する。
   function beginCpuTurnPlayback(session) {
     var preview = cloneUiState(session.state);
     var decideForPreview = CPU.makeDecide(preview, session.levels);
@@ -200,23 +265,47 @@
     };
     try {
       CPU.takeTurn(preview, session.levels, decide);
-    } catch (e) {
+    } finally {
+      // 例外時も含め、記録の停止と applyAction の復元を必ず行う
+      recording = false;
       G.applyAction = origApply;
-      return null;
     }
-    recording = false;
-    G.applyAction = origApply;
+    if (!steps.length) {
+      throw new Error('beginCpuTurnPlayback: no steps recorded' +
+        ' (current=' + preview.current + ', phase=' + preview.phase + ')');
+    }
+    if (!isCpuTurnEnded(preview)) {
+      throw new Error('beginCpuTurnPlayback: preview did not end the turn' +
+        ' (current=' + preview.current + ', phase=' + preview.phase +
+        ', steps=[' + steps.map(function (s) { return s.action.type; }).join(',') + '])');
+    }
     return { steps: steps, finalState: preview };
   }
 
   // ステップの状態をセッションへ差し替える。最終状態の確定時は、
   // 状態オブジェクトを掴んだままの cpuDecide を新しい状態で作り直す
   // （セッション生成時の cpuDecide は旧状態への参照のため）。
+  // 最終状態がターン終了状態でないプレビューは採用しない（F-02）。
+  // 失敗しうる処理（cpuDecide の作り直し）は、状態を差し替える前に
+  // 行う（差し替え後に失敗すると、実状態だけが進んだ中途半端な
+  // 状態が残るため）。
   function commitCpuStep(session, playback, index) {
-    var isLast = index >= playback.steps.length - 1;
-    session.state = isLast ? playback.finalState : playback.steps[index].state;
+    if (!playback || !Array.isArray(playback.steps) ||
+        typeof index !== 'number' || index < 0 || index >= playback.steps.length) {
+      throw new Error('commitCpuStep: invalid index ' + index);
+    }
+    var isLast = index === playback.steps.length - 1;
     if (isLast) {
-      session.cpuDecide = CPU.makeDecide(session.state, session.levels);
+      if (!isCpuTurnEnded(playback.finalState)) {
+        throw new Error('commitCpuStep: final state is not a turn-ended state' +
+          ' (current=' + playback.finalState.current +
+          ', phase=' + playback.finalState.phase + ')');
+      }
+      var newDecide = CPU.makeDecide(playback.finalState, session.levels);
+      session.state = playback.finalState;
+      session.cpuDecide = newDecide;
+    } else {
+      session.state = playback.steps[index].state;
     }
   }
 
@@ -319,6 +408,7 @@
     runCpuTurn: runCpuTurn,
     beginCpuTurnPlayback: beginCpuTurnPlayback,
     commitCpuStep: commitCpuStep,
+    isCpuTurnEnded: isCpuTurnEnded,
     drawCountFor: drawCountFor,
     canChoiceDraw: canChoiceDraw,
     requiredDiscards: requiredDiscards,

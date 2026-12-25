@@ -95,7 +95,7 @@ function checkInvariants(state, label) {
   // （既存の run-tests.js と同じ基準。ラウンド終了直後は対象外）
   if (state.phase === 'draw') {
     state.players.forEach(function (pl, i) {
-      if (pl.hand.length > game.HAND_LIMIT) {
+      if (pl.hand.length > game.handLimit(state)) {
         failures.push(label + ': player' + i + ' hand over limit at turn boundary');
       }
     });

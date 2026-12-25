@@ -52,8 +52,8 @@ function checkInvariants(state, label) {
   if (state.phase === 'draw') {
     // ターン終了直後：両者とも手札上限以下でなければならない
     state.players.forEach(function (pl, i) {
-      if (pl.hand.length > game.HAND_LIMIT) {
-        failures.push(label + ': player' + i + ' hand ' + pl.hand.length + ' > ' + game.HAND_LIMIT + ' at turn boundary');
+      if (pl.hand.length > game.handLimit(state)) {
+        failures.push(label + ': player' + i + ' hand ' + pl.hand.length + ' > ' + game.handLimit(state) + ' at turn boundary');
       }
     });
   }

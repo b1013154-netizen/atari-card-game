@@ -178,6 +178,22 @@
     return kind === 'card' ? ts.cardEffectsUsed < 1 : ts.specialsUsed < 1;
   }
 
+  // そのカードが「死に札」かどうか（試作バリアントの汎用探索・交換の判断に使う）：
+  // 未完成かつ完成可能なパターンのうち、そのカードが手札側の構成カードとして
+  // 数えられ、不足が3枚以内であるものが1つもないカード。今の狙いのどれにも
+  // 噛んでいないため、消費しても狙いが遠のくことはない、という見積もり。
+  function isDeadCard(state, p, instanceId) {
+    var name = state.cards[instanceId];
+    var status = G.patternStatus(state, p);
+    return !status.some(function (st) {
+      if (st.completedCount > 0 || st.availability === 'impossible') return false;
+      var pat = state.deckData.patterns.filter(function (x) { return x.id === st.patternId; })[0];
+      if (!pat || pat.cards.indexOf(name) < 0) return false;
+      if (st.missing.indexOf(name) >= 0) return false; // 手札側に数えられていない
+      return st.missing.length <= 3;
+    });
+  }
+
   // そのカードが「完成間近のパターンの部品」かどうか（効果で捨ててよいかの判断に使う）
   function isPrecious(state, p, instanceId) {
     var name = state.cards[instanceId];
@@ -207,6 +223,9 @@
 
     var opp = state.players[1 - p];
     var target = bestTarget(state, p);
+    // 試作バリアント（simple-effects-redesign-spec.md 第5項）：再設計条件でのみ
+    // 追加分岐を有効にする。現行条件のCPU挙動は一切変えない。
+    var redesign = state.config.simpleFx === 'redesign';
     var pickByType = function (types, pool) {
       var found = pool.filter(function (id) {
         var eff = G.cardEffectFor(state, state.cards[id]);
@@ -217,7 +236,8 @@
 
     // 強い：捨て札に不足カードがあれば回収を使う
     // （消費済みインスタンスは物理IDで除外する。R-11）
-    if (level === 'strong' && target) {
+    // 再設計条件では普通でも使う（回収が4種しかなく、温存判断の中心になるため）
+    if ((level === 'strong' || redesign) && target) {
       var inDiscard = state.discardPile.some(function (id) {
         return !G.isSpentInstance(state, id) && target.missing.indexOf(state.cards[id]) >= 0;
       });
@@ -231,9 +251,25 @@
       var dis = pickByType(['discardOpponentRandom', 'discardOpponentChosen'], nonPrecious);
       if (dis) return dis;
     }
+    // 再設計：狙いの不足が2枚以内なら探索（上5枚）で取りに行く
+    if (redesign && target && target.missing.length <= 2) {
+      var acq2 = pickByType(['takeFromTop'], nonPrecious);
+      if (acq2) return acq2;
+    }
     // 手札が多くない時はドロー系で回す
-    if (pl.hand.length <= 9) {
-      var dr = pickByType(['draw', 'drawThenDiscard', 'peekTake'], nonPrecious);
+    // 再設計では上限16枚に合わせて閾値を11枚に緩め、増加（2枚）を優先する。
+    // 再設計の交換（中ドロー型＝drawThenDiscard）はこの汎用ドロー枠では
+    // 拾わず、下記の専用分岐でのみ使う（正式採用仕様 第5項）。
+    if (pl.hand.length <= (redesign ? 11 : 9)) {
+      var dr = null;
+      if (redesign) {
+        var big = nonPrecious.filter(function (id) {
+          var e2 = G.cardEffectFor(state, state.cards[id]);
+          return e2 && e2.type === 'draw' && e2.n >= 2;
+        });
+        if (big.length) dr = big[0];
+      }
+      if (!dr) dr = pickByType(redesign ? ['draw', 'peekTake'] : ['draw', 'drawThenDiscard', 'peekTake'], nonPrecious);
       if (dr) return dr;
     }
     // 強い：あと1枚の時は獲得系で取りに行く
@@ -246,7 +282,54 @@
       var sh = pickByType(['shield'], nonPrecious);
       if (sh) return sh;
     }
+    // 再設計：交換（中ドロー型＝2枚引いて、その後1枚捨てる）の専用分岐
+    // （正式採用仕様 第5項）。ここまでの優先手（回収・妨害・探索・増加・
+    // 防御）が無い時に限り、手札に死に札がある場合に使う。使うカードは
+    // 交換カード自身が死に札ならそれを優先し、そうでなければ手札の
+    // 交換カードを使う（引いた後の「捨てる1枚」は解決時の decide が
+    // 保持価値の最も低いカードを選ぶため、死に札があればそれが落ちる）。
+    // 温存価値のあるカードしか無い手札では使わない。
+    if (redesign) {
+      var exc = nonPrecious.filter(function (id) {
+        var e3 = G.cardEffectFor(state, state.cards[id]);
+        return e3 && e3.type === 'drawThenDiscard';
+      });
+      if (exc.length) {
+        var hasDead = pl.hand.some(function (id) {
+          return !G.isSpentInstance(state, id) && !isPrecious(state, p, id) &&
+            isDeadCard(state, p, id);
+        });
+        if (hasDead) {
+          var deadExc = exc.filter(function (id) { return isDeadCard(state, p, id); });
+          return deadExc.length ? deadExc[0] : exc[0];
+        }
+      }
+    }
     return null;
+  }
+
+  // ===== 汎用探索の判断（試作バリアント。simple-effects-redesign-spec.md 第4・5項） =====
+  // 個別効果と共通の1ターン1回枠を使うため、枠が空いている時だけ候補になる。
+  // 使うのは「狙いがあり、手札に死に札がある」時だけ（常時使用にはしない）。
+  function chooseExplore(state, p, level) {
+    if (!state.config.explore) return null;
+    if (!effectFrameAvailable(state, 'card')) return null;
+    var pl = state.players[p];
+    var usable = pl.hand.filter(function (id) { return !G.isSpentInstance(state, id); });
+    if (usable.length === 0) return null;
+    var target = bestTarget(state, p);
+    if (!target || target.missing.length < 1) return null;
+    var dead = usable.filter(function (id) {
+      return isDeadCard(state, p, id) && !isPrecious(state, p, id);
+    });
+    if (dead.length === 0) return null;
+    if (level === 'weak') {
+      if (R.next(state.rng) >= 0.25) return null;
+      return R.pick(state.rng, dead);
+    }
+    var membership = membershipMap(state);
+    var sorted = sortedByValue(state, p, dead, membership);
+    return sorted[0];
   }
 
   function chooseSpecial(state, p, level, phase) {
@@ -350,6 +433,67 @@
     return null;
   }
 
+  // ===== 公開市場の判断（試作バリアント。market-proto-spec.md 第3項） =====
+  // 市場ON（state.config.market）のマッチでのみ呼ばれる。評価は自分の手札と
+  // 公開情報（市場のカード・相手の完成実績・市場の取得履歴）だけで行う。
+
+  // 自分にとっての価値：未完成かつ完成不可でないパターンの不足分に入っているか
+  function marketOwnScore(state, p, name) {
+    var status = G.patternStatus(state, p);
+    var best = 0;
+    status.forEach(function (st) {
+      if (st.completedCount > 0 || st.availability === 'impossible') return;
+      if (st.missing.indexOf(name) < 0) return;
+      var s;
+      if (st.missing.length === 1) s = 1000;                       // そのカードで完成する
+      else if (st.missing.length === 2) s = 300 + st.score / 10;   // あと2枚のうちの1枚
+      else s = 100 + (6 - st.missing.length) * 10 + st.score / 50; // それ以外
+      if (s > best) best = s;
+    });
+    return best;
+  }
+
+  // 相手への妨害価値（公開情報のみ）：相手が市場から取ったカードと同じ
+  // パターンに属するカードは、相手の狙いの続きである可能性が高い。
+  function marketDenialScore(state, p, name) {
+    var opp = 1 - p;
+    var taken = (state.marketHistory || []).filter(function (h) { return h.player === opp; })
+      .map(function (h) { return h.name; });
+    if (taken.length === 0) return 0;
+    var oppDone = {};
+    state.players[opp].completed.forEach(function (r) { oppDone[r.patternId] = true; });
+    var reach = state.players[opp].completed.length >= 2;
+    var best = 0;
+    state.deckData.patterns.forEach(function (pat) {
+      if (oppDone[pat.id]) return;
+      if (pat.cards.indexOf(name) < 0) return;
+      var shares = taken.some(function (nm) { return pat.cards.indexOf(nm) >= 0; });
+      if (!shares) return;
+      var s = reach ? 260 : 150;
+      if (s > best) best = s;
+    });
+    return best;
+  }
+
+  // 市場から取るべきカードがあればそのインスタンスID、なければ null を返す
+  function chooseMarketCard(state, p, level) {
+    var cands = (state.market || []).filter(function (id) { return !G.isSpentInstance(state, id); });
+    if (cands.length === 0) return null;
+    if (level === 'weak') {
+      // 弱い：自分の不足カード（あと3枚以内）があれば低確率で取る
+      var pool = cands.filter(function (id) { return isNeededCard(state, p, state.cards[id]); });
+      if (pool.length && R.next(state.rng) < 0.25) return R.pick(state.rng, pool);
+      return null;
+    }
+    var best = null, bestScore = -1;
+    cands.forEach(function (id) {
+      var s = marketOwnScore(state, p, state.cards[id]);
+      if (level === 'strong') s = Math.max(s, marketDenialScore(state, p, state.cards[id]));
+      if (s > bestScore) { bestScore = s; best = id; }
+    });
+    return bestScore >= 200 ? best : null;
+  }
+
   // ===== 1ターンの実行 =====
   function takeTurn(state, levels, decide) {
     var p = state.current;
@@ -358,9 +502,15 @@
 
     // ドロー（選択ドローON時は捨て札の一番上が必要カードなら拾う。
     // ドロー妨害で1枚しか引けない時は選択ドローを使えないため、その場合は山札から引く）
+    // 公開市場（試作バリアント）が有効な場合は、市場の判断を先に行う。
     var choice = 'deck';
+    var marketCardId = null;
     var drawCount = 2 + state.players[p].nextDrawBonus + state.pendingDrawDelta[p];
-    if (state.config.choiceDraw && state.discardPile.length > 0 && drawCount >= 2) {
+    if (state.config.market && drawCount >= 2) {
+      marketCardId = chooseMarketCard(state, p, level);
+      if (marketCardId) choice = 'market';
+    }
+    if (choice === 'deck' && state.config.choiceDraw && state.discardPile.length > 0 && drawCount >= 2) {
       var topId = state.discardPile[state.discardPile.length - 1];
       var topName = state.cards[topId];
       // 捨て札の一番上が消費済みインスタンスなら、名前が必要カードでも拾わない（R-11）
@@ -371,7 +521,11 @@
         choice = 'mixed';
       }
     }
-    G.applyAction(state, { type: 'draw', choice: choice }, decide);
+    if (choice === 'market') {
+      G.applyAction(state, { type: 'draw', choice: 'market', marketCardId: marketCardId }, decide);
+    } else {
+      G.applyAction(state, { type: 'draw', choice: choice }, decide);
+    }
     if (state.phase !== 'action') return;
 
     var skipDeclare = level === 'weak' && R.next(rng) < 0.3; // 弱い：約30%で完成を見落とす
@@ -389,6 +543,15 @@
       var cid = chooseCardEffect(state, p, level);
       if (cid) {
         try { G.applyAction(state, { type: 'cardEffect', cardId: cid }, decide); }
+        catch (e) { rethrowUnlessRuleViolation(e); /* 同上 */ }
+      }
+    };
+    var tryExplore = function () {
+      if (!state.config.explore) return;
+      if (!effectFrameAvailable(state, 'card')) return;
+      var xid = chooseExplore(state, p, level);
+      if (xid) {
+        try { G.applyAction(state, { type: 'explore', cardId: xid }, decide); }
         catch (e) { rethrowUnlessRuleViolation(e); /* 同上 */ }
       }
     };
@@ -416,6 +579,10 @@
     declareLoop();
     if (state.phase !== 'action') return;
     tryCardEffect();
+    if (state.phase !== 'action') return;
+    declareLoop();
+    if (state.phase !== 'action') return;
+    tryExplore();
     if (state.phase !== 'action') return;
     declareLoop();
     if (state.phase !== 'action') return;
