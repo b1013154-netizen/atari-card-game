@@ -74,8 +74,8 @@ body[data-screen="screen-game"] { overflow: hidden; }
 
 /* ===== 共通の小部品 ===== */
 .zone-title { font-weight: bold; font-size: 15px; color: #f5efdd; text-shadow: 0 1px 3px rgba(0,0,0,0.6); white-space: nowrap; flex: 0 0 auto; }
-.zone-status { color: #ffd98a; font-size: 11px; white-space: nowrap; }
-.leader-name-row { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.zone-status { color: #ffd98a; font-size: 11px; white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.leader-name-row { display: flex; gap: 10px; align-items: center; min-width: 0; overflow: hidden; }
 .leader-portrait {
   width: var(--portrait); height: var(--portrait); border-radius: 50%; flex: 0 0 auto; overflow: hidden;
   /* 肖像は金の二重リングのメダリオン（静止画のHUD準拠） */
@@ -105,6 +105,9 @@ body[data-screen="screen-game"] { overflow: hidden; }
 .round-chip {
   display: inline-block; font-size: 11px; font-weight: bold; color: #ffe9a8;
   white-space: nowrap; line-height: 1.5; padding: 0 7px;
+  /* 狭い画面では名前行の他の要素（得点プラーク）を押し出さず、
+     チップ側が縮んで省略される（行のはみ出し防止） */
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   background: rgba(201,162,39,0.20); border: 1px solid rgba(255,217,138,0.55);
   border-radius: 999px; text-shadow: 0 1px 2px rgba(0,0,0,0.6);
 }
@@ -358,7 +361,7 @@ body[data-screen="screen-game"] { overflow: hidden; }
 /* スペシャル：左端の縦ソケット列（§6-5）。ソケットは等間隔配置で、
    場の高さに追随する（ピッチは場の高さから自動で決まる） */
 .sp-sockets {
-  position: absolute; left: 2px; top: 0; bottom: 0; z-index: 6;
+  position: absolute; left: 2px; top: 0; bottom: 0; z-index: 16;
   width: 44px; display: flex; flex-direction: column;
   justify-content: space-evenly; align-items: center;
   /* ソケット間の最小間隔 5px（ピッチ下限49px。§6-5）を gap で保証する。
@@ -415,9 +418,14 @@ body[data-screen="screen-game"] { overflow: hidden; }
 .sp-socket.plain { cursor: pointer; }
 
 /* 右端の備品列（§6-4）：山札／捨て札／終了メダリオン。
-   合計 76×3＋間隔10×2＝248px が場の右縁に縦に並ぶ */
+   合計 76×3＋間隔10×2＝248px が場の右縁に縦に並ぶ。
+   z-index は文脈アクション（.context-actions の 15）より上にする：
+   場の下端に浮くアクション帯は内容が増えると上へ伸び、備品列の
+   領域に box が入り込むことがある（実測で判明した重なりの恒久対策
+   として、盤の備品側を常に前面に保つ。帯の中心ずらし自体は
+   .context-actions 側で行う） */
 .supplies {
-  position: absolute; right: 2px; top: 50%; z-index: 6;
+  position: absolute; right: 2px; top: 50%; z-index: 16;
   transform: translateY(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   width: 76px;
@@ -534,12 +542,20 @@ body[data-screen="screen-game"] { overflow: hidden; }
 }
 
 /* 文脈アクション（§6-6：ドック廃止。場の下端に浮き、レイアウトの
-   高さは取らない）。系統2ピルは同時表示2つまで（JS側で出し分ける） */
+   高さは取らない）。系統2ピルは同時表示2つまで（JS側で出し分ける）。
+   置き場は「場の幅から、左端のスペシャルソケット列（46px）と
+   右端の備品列（78px）を除いた範囲」の中央とする：帯は下端から
+   上へ伸びるため、画面幅いっぱいに広げると長い状態ラベル
+   （捨て札モード等）が右端の終了メダリオンに重なり、メダリオンが
+   見えず押せなくなる（実機幅の実測で判明・修正）。中心を 20px
+   左へずらし、最大幅も両端の列ぶんを差し引くことで、帯の左端は
+   常に 48px（ソケット列の右端+2px）、右端は備品列の左端より
+   10px 手前で止まる（寸法の検算は test/ui-overflow-fix.test.js） */
 .context-actions {
-  position: absolute; left: 50%; bottom: 4px; z-index: 15;
+  position: absolute; left: calc(50% - 20px); bottom: 4px; z-index: 15;
   transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 6px;
-  width: max-content; max-width: 94%;
+  width: max-content; max-width: calc(100% - 136px);
   pointer-events: none;
 }
 .context-actions > * { pointer-events: auto; }
@@ -581,7 +597,9 @@ body[data-screen="screen-game"] { overflow: hidden; }
   background: rgba(7,9,22,0.82); padding: 3px 12px; border-radius: 999px;
   border: 1px solid rgba(201,162,39,0.35);
   text-shadow: 0 1px 2px rgba(0,0,0,0.7);
-  max-width: 92vw; text-align: center;
+  /* 帯（.context-actions）の幅を超えて広がらないようにする。旧指定の
+     92vw は帯の最大幅より緩く、帯の寸法計算に食い込んでいた */
+  max-width: 100%; text-align: center;
 }
 .notice {
   font-size: 13px; color: #ffd98a; flex-basis: 100%; text-align: center;
@@ -639,7 +657,7 @@ body[data-screen="screen-game"] { overflow: hidden; }
 }
 .completed-strip {
   display: flex; gap: 0; align-items: center; flex: 1; min-width: 0;
-  overflow: visible; padding: 0;
+  overflow: hidden; padding: 0;
 }
 .strip-none { font-size: 12px; color: rgba(240,245,240,0.55); }
 .completed-set {
@@ -675,12 +693,23 @@ body[data-screen="screen-game"] { overflow: hidden; }
 /* 自分肖像は手札ラックに約12px重なる（§6-1 F） */
 .zone-f .leader-portrait { transform: translateY(8px); z-index: 3; }
 .zone-f .f-info { display: flex; flex-direction: column; justify-content: center; gap: 2px; min-width: 0; line-height: 1.25; }
-.f-sub { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.f-sub { display: flex; gap: 6px; align-items: center; min-width: 0; overflow: hidden; }
+/* ターン状態（あなたのターン／残り枠数）：E区画の右端に常設し、
+   残り幅を使い、足りない画面幅では末尾が省略される。F区画の
+   .f-sub に置くと 390px幅では行の予算（約162px）がチップ＋
+   バッジで埋まり、幅0に潰れて画面端へはみ出すため E区画へ移した
+   （ui-battle.js の updateTurnState のコメント参照） */
+.turn-state {
+  font-size: 11px; font-weight: 700; white-space: nowrap;
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
+  color: #f5efdd; text-shadow: 0 1px 2px rgba(0,0,0,0.6);
+}
+.zone-e .turn-state { margin-left: auto; text-align: right; }
 /* 手札枚数チップ（系統8）。上限超過時は警告色 */
 .hand-count {
   background: linear-gradient(180deg, rgba(35,38,77,0.9), rgba(15,17,40,0.92));
   color: #ffd98a; font-weight: bold; border-radius: 999px;
-  padding: 2px 9px; font-size: 12px; white-space: nowrap; flex: 0 0 auto;
+  padding: 2px 7px; font-size: 12px; white-space: nowrap; flex: 0 0 auto;
   border: 1px solid rgba(255,217,138,0.45); box-shadow: none;
   height: 22px; line-height: 18px;
 }
@@ -688,8 +717,8 @@ body[data-screen="screen-game"] { overflow: hidden; }
 /* マッチ情報の統合バッジ（系統8。B-02 の統合先） */
 .match-badge {
   background: linear-gradient(180deg, rgba(35,38,77,0.9), rgba(15,17,40,0.92));
-  color: #dce8dc; border-radius: 999px; padding: 2px 9px; font-size: 12px;
-  white-space: nowrap; flex: 0 0 auto;
+  color: #dce8dc; border-radius: 999px; padding: 2px 7px; font-size: 12px;
+  white-space: nowrap; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
   border: 1px solid rgba(201,162,39,0.4);
   height: 22px; line-height: 18px;
 }
@@ -1261,4 +1290,24 @@ body[data-screen="screen-game"] { overflow: hidden; }
   #effect-banner.show .effect-banner-cap { animation-duration: 0.2s; }
   #cutin-banner.show .cutin-text { animation-duration: 0.2s; }
   .declare-main { animation: none; }
+}
+
+/* 狭幅帯（450px以下）：F区画の統合バッジを2行に折り返す。
+   バッジは C-05 により「ラウンド・完成数・累計点」を分けて常設
+   表示する決まりだが、1行の実測幅は約168pxあり、390px幅では
+   .f-info（約162px）に手札チップと並べて収まらない。そこで
+   狭幅ではバッジ内部の2つの span を縦積みにし、第2の「・」の
+   位置（span の境界）で必ず2行に割る。チップも 11px に詰める。
+   （横方向の flex-wrap ではバッジの箱の高さが1行分に解決され、
+   2行目が overflow:hidden で切れたため、縦積みにした）
+   行の高さは名前行＋2行バッジで F区画（60px）の内寸に収まる
+   （実測で確認。overflow-fix-notes.md 参照） */
+@media (max-width: 450px) {
+  .match-badge {
+    display: inline-flex; flex-direction: column; align-items: flex-start;
+    font-size: 11px; line-height: 1.15; padding: 1px 6px; overflow: visible;
+    height: 28px; /* 行の高さが内容（2行）より小さく解決される環境が
+      あるため、2行分の高さを明示する（12.65px×2＋padding 2px） */
+  }
+  .hand-count { font-size: 11px; padding: 1px 6px; line-height: 1.2; }
 }

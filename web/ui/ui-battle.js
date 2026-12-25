@@ -68,14 +68,21 @@
     }
 
     // F区画の統合バッジ（管理表 B-02 の統合先。再構築 rev.2 §6-2・§6-9）：
-    // ラウンド数と上がり数を常設表示する。デッキ名・モードは常設せず、
-    // 進捗シートの見出しに出す
+    // ラウンド・完成数・累計点を分けて常設表示する。上がり回数
+    // （agariCounts）は「そのラウンドの完成数」と誤読されるため
+    // ここには出さず、結果画面の戦績表だけに留める（GPT C-05）
     var bar = el('match-bar');
     clear(bar);
+    // 表示は2つの span に分ける：狭幅（450px以下）ではバッジ内で
+    // 2つの span を縦積みにし、第2の「・」の位置で必ず2行に割る
+    // ため（battle.css の狭幅帯）。連結した textContent は従来どおり
+    // 「R{n}/{総}・完成 {n}/3役・累計 {点}」になる（C-05／PA-1）
     bar.appendChild(h('span', '',
-      'R' + st.round + '/' + st.config.roundsTotal + '・上がり' + st.agariCounts[0] + '/3'));
+      'R' + st.round + '/' + st.config.roundsTotal +
+      '・完成 ' + me.completed.length + '/3役・'));
+    bar.appendChild(h('span', '', '累計 ' + st.scores[0] + '点'));
     bar.title = st.deckData.name + '／' + (st.config.mode === 'simple' ? 'シンプル版' : '上級版') +
-      '／上がり数 CPU ' + st.agariCounts[1];
+      '／CPUの完成 ' + opp.completed.length + '/3役';
 
     // A区画（相手）：肖像メダリオン＋スペシャル縦ミニ列＋得点プラーク＋紋章
     renderLeaderPortrait(el('opp-leader'), st);
@@ -142,6 +149,7 @@
     el('my-crests').title = completedTitle(me, st, 'あなた');
     renderCompletedStrip(el('my-completed'), me, 0);
     updateCompletionNote();
+    updateTurnState(st);
     renderMySpecials();
     renderHand();
     renderActions();
@@ -302,8 +310,9 @@
   // 点数→紋章収納）は約0.9〜1.1秒で消えるため、一瞬目を離すと
   // 「誰が・何の役を・何点で」完成させたか分からなかった。演出の
   // 流れは変えず、最後の完成1件を盤の場の上端に帯として残す
-  // （次の完成かラウンド終了まで）。記録は playFx の完成検出で
-  // 更新し、表示は render のたびにここで同期する。
+  // （次の完成かラウンド終了まで）。記録は状態の確定時点に
+  // recordCompletions で更新し（GPT C-02）、表示は render のたびに
+  // ここで同期する。
   var lastCompletion = null; // {session, owner, name, scoreLabel, count, round}
   function updateCompletionNote() {
     var node = el('completion-note');
@@ -319,6 +328,53 @@
     node.textContent = (rec.owner === 0 ? 'あなた' : 'CPU') + 'が完成：『' +
       rec.name + '』' + rec.scoreLabel + '（完成 ' + rec.count + '/3）';
     node.classList.toggle('cpu', rec.owner === 1);
+  }
+
+  // ターン状態の常設表示（GPTフェーズ末レビュー UI指摘・高）：
+  // 手番とフェイズはフラッシュ（約1秒で消える）だけに依存せず、
+  // 小さく常設する。フラッシュを見逃しても「いま誰の番で、何を
+  // すればいいか」が常に読める。要素は初回 render 時に JS で生成
+  // して E区画（自分の完成帯）の右端へ差し込む。当初は F区画の
+  // .f-sub（統合バッジと同じ行）に置いていたが、390px幅では
+  // 肖像＋アイコン3個に挟まれた f-info が約162pxしかなく、チップ＋
+  // バッジだけで行の予算を使い切り、ターン状態が幅0に潰れて
+  // 画面端へはみ出していた（実測で判明）。E区画は完成ミニ束の
+  // 右側に空きがあり、完成が増えたらミニ束側が優先で縮む
+  // （.completed-strip と .turn-state の flex 縮小配分）。
+  function turnStateText(st) {
+    if (!st) return '';
+    if (st.phase === 'roundEnd') return 'ラウンド終了';
+    if (st.phase === 'matchEnd') return '対戦終了';
+    if (st.phase !== 'draw' && st.phase !== 'action') return '';
+    if (st.current === 1) return '相手のターン／CPUが行動中';
+    if (st.phase === 'draw') return 'あなたのターン／カードを引いてください';
+    var ts = st.turnState;
+    var tac = 0, dec = 0;
+    if (ts) {
+      // 戦術行動の残り枠：上級版は合算枠（combined）、シンプル版は
+      // カード効果・探索の枠（スペシャルは別枠。checkEffectFrame と同じ）
+      tac = st.config.modeConfig.effectFrames === 'combined'
+        ? Math.max(0, 1 - ts.specialsUsed - ts.cardEffectsUsed)
+        : Math.max(0, 1 - ts.cardEffectsUsed);
+      dec = ts.noDeclare ? 0 :
+        Math.max(0, 1 + ts.extraDeclarations - ts.declarationsUsed);
+    }
+    return 'あなたのターン／戦術行動：あと' + tac + '回・宣言：あと' + dec + '回';
+  }
+  function updateTurnState(st) {
+    var zone = document.querySelector('.zone-e');
+    if (!zone) return;
+    var node = el('turn-state');
+    if (!node) {
+      node = h('span', 'turn-state');
+      node.id = 'turn-state';
+      zone.appendChild(node);
+    } else if (node.parentNode !== zone) {
+      zone.appendChild(node);
+    }
+    var text = turnStateText(st);
+    node.hidden = !text;
+    if (text && node.textContent !== text) node.textContent = text;
   }
 
   // 完成パターンを「実カードの組」でテーブル上に置く（第2次仕様3-1）。
@@ -2441,6 +2497,45 @@
     }, dur + 60);
   }
 
+  // 完成の記録（GPT C-02）：直近の完成サマリー（lastCompletion）の
+  // 更新は playFx の中ではなく、状態が確定した時点でここで行う。
+  // playFx は演出オフ／最小設定（fxEnabled でない）ときに早期 return
+  // するため、記録まで演出側に置くと常設サマリー帯が更新されなく
+  // なる。サマリーは演出ではなく対戦履歴なので、確定時点の
+  // スナップショット差分から記録し、表示は render の
+  // updateCompletionNote が担う。呼び出し側：プレイヤーは
+  // stepRunner の完了分岐、CPU は playCpuStep の確定直後。
+  function recordCompletions(before) {
+    if (!before || !V.session) return;
+    var st = V.session.state;
+    var after = snapshotState(st);
+    var recorded = false;
+    [['myCompleted', 0], ['oppCompleted', 1]].forEach(function (pair) {
+      var key = pair[0], owner = pair[1];
+      after[key].forEach(function (pid) {
+        if (before[key].indexOf(pid) >= 0) return;
+        var rec = st.players[owner].completed.filter(function (r) {
+          return r.patternId === pid;
+        })[0];
+        if (!rec) return;
+        var patC = st.deckData.patterns.filter(function (x) {
+          return x.id === rec.patternId;
+        })[0];
+        lastCompletion = {
+          session: V.session, owner: owner,
+          name: patC ? patC.name : rec.patternId,
+          scoreLabel: rec.baseScore + '点' +
+            (rec.addBonus ? '+' + rec.addBonus : '') +
+            (rec.halved ? '・半減' : ''),
+          count: st.players[owner].completed.length,
+          round: st.round
+        };
+        recorded = true;
+      });
+    });
+    if (recorded) updateCompletionNote();
+  }
+
   function playFx(before, hint) {
     if (!before || !V.session || !fxEnabled()) return;
     var st = V.session.state;
@@ -2529,21 +2624,8 @@
           return r.patternId === pid;
         })[0];
         if (!rec) return;
-        // 直近の完成サマリーを更新する（feedback3-3。演出が消えた
-        // 後も盤上に残る帯の正本はここで作る）
-        var patC = st.deckData.patterns.filter(function (x) {
-          return x.id === rec.patternId;
-        })[0];
-        lastCompletion = {
-          session: V.session, owner: owner,
-          name: patC ? patC.name : rec.patternId,
-          scoreLabel: rec.baseScore + '点' +
-            (rec.addBonus ? '+' + rec.addBonus : '') +
-            (rec.halved ? '・半減' : ''),
-          count: st.players[owner].completed.length,
-          round: st.round
-        };
-        updateCompletionNote();
+        // 直近の完成サマリーの記録は recordCompletions（状態の確定
+        // 時点）へ分離した（GPT C-02）。ここは演出だけを担う
         if (owner === 0 && completionFxPending &&
             completionFxPending.patternId === pid) {
           // 完成効果の質問の前に前半Aを再生済み：後半B（③④）だけを
@@ -2591,7 +2673,8 @@
   //      間隔850ms）は「ターンが止まった」ように見えた。
   var lastTurnKey = null;
   var flashTimer = null;
-  var pendingTurnFlash = null;   // 提示の終了待ちのフラッシュ文言
+  var pendingTurnFlash = null;   // 提示の終了待ちのフラッシュ
+                                 // {text, session, round, current}
   var turnFlashWaitTimer = null; // 提示の終了を待つポーリング
   var turnFlashWaitStart = 0;    // 待ち始め（提示側の消灯タイマーが
                                  // 失われた場合の上限判定に使う）
@@ -2604,7 +2687,7 @@
     if (!hadPrev || st.phase !== 'draw') return;
     var text = st.current === 0 ? 'あなたのターン' : 'CPUのターン';
     logLine('R' + st.round + '｜' + text, 'log-turn');
-    queueTurnFlash(text);
+    queueTurnFlash(text, st);
   }
   // 画面中央を覆う提示系が1つでも出ている間はフラッシュを出さない
   function turnSignalBlocked() {
@@ -2615,20 +2698,36 @@
     }
     return false;
   }
-  function queueTurnFlash(text) {
+  function queueTurnFlash(text, st) {
     if (pendingTurnFlash == null) turnFlashWaitStart = Date.now();
-    pendingTurnFlash = text; // 待ちの間に次の交代が来たら最新の合図へ
+    // 合図は「いつの・誰のターンか」と一緒に持つ。待ちの間に次の
+    // 交代が来たら最新の合図へ差し替える
+    pendingTurnFlash = {
+      text: text, session: V.session,
+      round: st ? st.round : null, current: st ? st.current : null
+    };
     if (turnFlashWaitTimer !== null) return;
     var tryShow = function () {
       turnFlashWaitTimer = null;
       if (pendingTurnFlash == null) return;
       if (!V.session) { pendingTurnFlash = null; return; }
+      // 表示の時点で、合図が指すセッション・ラウンド・手番が
+      // 現在と一致しているか検証する。待ちの間に手番が進んでいた
+      // 場合、古い合図（例：既に終わったターンの「あなたのターン」）
+      // は破棄する（GPTフェーズ末レビュー UI指摘・高）
+      var cur = V.session.state;
+      if (pendingTurnFlash.session !== V.session ||
+          pendingTurnFlash.round !== cur.round ||
+          pendingTurnFlash.current !== cur.current) {
+        pendingTurnFlash = null;
+        return;
+      }
       if (turnSignalBlocked() &&
           Date.now() - turnFlashWaitStart < TURN_FLASH_WAIT_LIMIT_MS) {
         turnFlashWaitTimer = setTimeout(tryShow, 80);
         return;
       }
-      var t = pendingTurnFlash;
+      var t = pendingTurnFlash.text;
       pendingTurnFlash = null;
       showTurnFlash(t);
     };
@@ -2805,23 +2904,34 @@
       var e = runner.error;
       V.noticeText = G.isRuleViolation(e) ? ('できませんでした：' + e.message) :
         ('エラー：' + (e && e.message ? e.message : String(e)));
-      render();
+      safeCpuVisual('player.errorRender', render);
       postAction();
       return;
     }
     if (runner.query) {
       if (needsActivationGate(runner)) {
         runner.stage = 'awaitingActivation';
-        showActivationConfirm(runner.action, activationInfoOf(runner), function () {
-          runner.gatePassed = true;
-          presentQuery(runner);
-        });
+        try {
+          showActivationConfirm(runner.action, activationInfoOf(runner), function () {
+            runner.gatePassed = true;
+            presentQuery(runner);
+          });
+        } catch (gateErr) {
+          handleRunnerFailure(runner, gateErr);
+        }
         return;
       }
       // 宣言の完成効果の質問は、完成演出の②の後・③の前に挟む
       // （§8 競合原則(3)）。前半Aを先に再生した場合は、質問の提示は
       // そちらで予約される
-      if (maybePrePlayCompletionFx(runner)) return;
+      var prePlayed;
+      try {
+        prePlayed = maybePrePlayCompletionFx(runner);
+      } catch (fxErr) {
+        handleRunnerFailure(runner, fxErr);
+        return;
+      }
+      if (prePlayed) return;
       presentQuery(runner);
       return;
     }
@@ -2830,16 +2940,30 @@
       var doneAction = runner.action;
       V.currentRunner = null;
       syncBusy();
-      render();
-      playFx(V.fxBefore, V.fxHint);
+      // 状態はここで確定済み。以後の表示系（描画・演出・提示）は
+      // CPU側と同じ原則で個別に守り、例外が出ても進行処理
+      // （postAction）へ必ず到達させる（GPT C-01：途中の例外で
+      // postAction に届かず、CPU手番なのに maybeCpuTurn が呼ばれ
+      // ない本物の進行停止が起こりうる経路を塞ぐ）
+      safeCpuVisual('player.record', function () {
+        recordCompletions(V.fxBefore);
+      });
+      safeCpuVisual('player.render', render);
+      safeCpuVisual('player.fx', function () {
+        playFx(V.fxBefore, V.fxHint);
+      });
       // 前半Aを再生したのに後半Bへ繋がらなかった場合（演出が無効に
       // 切り替わった等）は、ゴーストを場に残さず巻き戻す
       if (completionFxPending && !completionFxPending.phaseBStarted) {
-        cancelCompletionFxPrePlay();
-        render();
+        safeCpuVisual('player.fxCancel', function () {
+          cancelCompletionFxPrePlay();
+          render();
+        });
       }
       V.fxBefore = null;
-      presentPlayerAction(doneAction);
+      safeCpuVisual('player.present', function () {
+        presentPlayerAction(doneAction);
+      });
       postAction();
     }
   }
@@ -2856,7 +2980,7 @@
     syncBusy();
     V.noticeText = '問題が発生したため、アクションを取り消しました：' +
       (err && err.message ? err.message : String(err));
-    render();
+    safeCpuVisual('player.failureRender', render);
     postAction();
   }
 
@@ -2894,30 +3018,43 @@
       return !handled && V.session === session && V.currentRunner === runner;
     };
     var cancellable = !(runner.disclosedEver || runner.query.discloses);
-    showQueryModal(runner.query, runner.queryHand, function (answer) {
-      if (!isCurrent()) return;
-      handled = true;
-      UI.answerAction(runner, answer);
-      stepRunner();
-    }, function () {
-      if (!isCurrent()) return;
-      handled = true;
-      // キャンセル：runner を捨てる（状態は巻き戻し済み）。
-      // 質問前に再生した完成演出の前半も巻き戻す
-      runner.stage = 'cancelled';
-      cancelCompletionFxPrePlay();
-      V.currentRunner = null;
-      V.fxBefore = null;
-      syncBusy();
-      render();
-    }, {
-      cancellable: cancellable,
-      onFail: function (err) {
+    // 質問の提示と回答処理は無保護にしない（GPT C-03）。モーダル
+    // 構築や回答後の再実行で例外が出たら、通常の取消ではなく
+    // 技術エラーとして handleRunnerFailure へ流し、対戦を無言で
+    // 止めない。Q-21（開示後の取消禁止）は cancellable の判定を
+    // 従来どおり維持し、この保護では変えない
+    try {
+      showQueryModal(runner.query, runner.queryHand, function (answer) {
         if (!isCurrent()) return;
         handled = true;
-        handleRunnerFailure(runner, err);
-      }
-    });
+        try {
+          UI.answerAction(runner, answer);
+          stepRunner();
+        } catch (ansErr) {
+          handleRunnerFailure(runner, ansErr);
+        }
+      }, function () {
+        if (!isCurrent()) return;
+        handled = true;
+        // キャンセル：runner を捨てる（状態は巻き戻し済み）。
+        // 質問前に再生した完成演出の前半も巻き戻す
+        runner.stage = 'cancelled';
+        cancelCompletionFxPrePlay();
+        V.currentRunner = null;
+        V.fxBefore = null;
+        syncBusy();
+        safeCpuVisual('query.cancelRender', render);
+      }, {
+        cancellable: cancellable,
+        onFail: function (err) {
+          if (!isCurrent()) return;
+          handled = true;
+          handleRunnerFailure(runner, err);
+        }
+      });
+    } catch (modalErr) {
+      handleRunnerFailure(runner, modalErr);
+    }
   }
 
   // プレイヤーの行動の見せ方（音と効果演出。仕様3項・5項）
@@ -2996,11 +3133,9 @@
   // に実状態へ直接実行する一括フォールバックは廃止した（F-03補足）。
   var cpuJob = null;          // CPU進行の唯一の正本
   var cpuPumpTimer = null;
-  var cpuProgressAt = 0;
   var cpuFaultSession = null; // failCpuTurn したセッション（続行禁止）
   var CPU_PUMP_MS = 100;
 
-  function noteCpuProgress() { cpuProgressAt = Date.now(); }
   function ownsCpuJob(cp) {
     return !!cp && cpuJob === cp && V.session === cp.session;
   }
@@ -3023,7 +3158,6 @@
     cpuJob = null;
     V.cpuPlayback = null;
     V.cpuFastForward = false;
-    V.cpuTurnDeferred = false;
     stopCpuPump();
     syncBusy();
   }
@@ -3069,7 +3203,6 @@
     cpuJob = cp;
     V.cpuPlayback = cp;
     syncBusy();
-    noteCpuProgress();
     startCpuPump();
     safeCpuVisual('cpuStart.render', render);
   }
@@ -3098,7 +3231,6 @@
         cp.playback = playback;
         cp.stage = 'playback';
         cp.dueAt = performance.now();
-        noteCpuProgress();
         console.debug('[CPU] planned: ' +
           playback.steps.map(function (s) { return s.action.type; }).join(',') +
           ' -> current=' + playback.finalState.current +
@@ -3138,7 +3270,10 @@
     });
     UI.commitCpuStep(cp.session, playback, cp.index);
     cp.index++;
-    noteCpuProgress();
+    // 完成の記録は演出（playFx）から分離し、確定時点で残す（C-02）
+    safeCpuVisual('cpuStep.record', function () {
+      recordCompletions(prevSnapshot);
+    });
     safeCpuVisual('cpuStep.notes', function () {
       step.notes.forEach(function (n) { logLine(autoNoteText(n), 'log-auto'); });
     });
@@ -3178,7 +3313,6 @@
       throw new Error('finishCpuTurnFromPlayback: 実状態がターン終了状態に到達していません');
     }
     cancelCpuJob();
-    noteCpuProgress();
     try { postAction(); } catch (e) { failCpuTurn(session, e); }
   }
 

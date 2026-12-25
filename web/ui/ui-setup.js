@@ -652,10 +652,18 @@
     // 選べない組み合わせ（上級版・デッキ6）では refreshLengthNote が
     // 標準へ倒すので、その結果も含めて画面と保存値が一致する。
     (function restoreSetupSelections() {
+      // 保存値は信用しない：セレクタ文字列に値を埋め込まず、実在する
+      // ラジオを走査して value が一致するものだけを適用する。実在する
+      // ラジオの値集合がそのままホワイトリストになるため、改ざん・破損
+      // した保存値（引用符や角括弧を含む文字列等）でも例外にならず、
+      // 値域外の値は単に無視される（S-01 対策）。
       function applyRadio(name, value) {
         if (!value) return;
-        var r = document.querySelector(
-          'input[name="' + name + '"][value="' + value + '"]');
+        var radios = document.querySelectorAll('input[name="' + name + '"]');
+        var r = null;
+        for (var i = 0; i < radios.length; i++) {
+          if (radios[i].value === value) { r = radios[i]; break; }
+        }
         if (!r) return;
         if (!r.checked) {
           r.checked = true;
@@ -666,7 +674,8 @@
       applyRadio('cpu', V.settings.cpuLevel);
       applyRadio('length', V.settings.length);
       var cpuVal = el('tile-cpu-val');
-      if (cpuVal) cpuVal.textContent = CPU_LABELS[V.settings.cpuLevel] || V.settings.cpuLevel;
+      var curCpu = document.querySelector('input[name="cpu"]:checked');
+      if (cpuVal && curCpu) cpuVal.textContent = CPU_LABELS[curCpu.value] || curCpu.value;
       var lenVal = el('tile-length-val');
       var curLen = document.querySelector('input[name="length"]:checked');
       if (lenVal && curLen) lenVal.textContent = LENGTH_LABELS[curLen.value] || curLen.value;

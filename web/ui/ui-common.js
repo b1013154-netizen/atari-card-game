@@ -242,7 +242,6 @@
   V.cpuFastForward = false; // CPU再生の早送りフラグ（画面タップで立つ）
   V.modalOpen = false;     // 質問モーダル表示中か（V.busy の導出に使う）
   V.pauseMenuOpen = false; // 一時停止シート（対戦メニュー）を開いているか
-  V.cpuTurnDeferred = false; // CPUターン開始待ちの間にメニューが開かれ、開始を先送りしたか
   V.wasDeclarable = false; // 宣言可能への遷移検出（カットインバナー用）
   V.declarePulse = false;  // 宣言ボタン発光パルスの対象かどうか
 

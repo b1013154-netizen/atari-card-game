@@ -3,7 +3,7 @@
 // 対象：デッキ2〜6の暫定完成効果18パターンを確定形に差し替え、必要なエンジン拡張
 // （recover の usableOnly／cardGroup 'person'、takeFromTop の matchHand、
 // draw の nWhenBehind、recover の drawAfter）を検証する。
-// 確定内容の記録：~/workspace/card-game-design/scoring-v3-final.md 第6項。
+// 確定内容の記録：scoring-v3-final.md 第6項。
 'use strict';
 
 require('../src/engine/rng.js');

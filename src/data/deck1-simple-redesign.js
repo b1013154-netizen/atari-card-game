@@ -1,15 +1,15 @@
 // デッキ1 シンプル版カード効果の再設計テーブル（正式採用版・正本）。
-// 仕様：~/workspace/card-game-design/simple-effects-redesign-spec.md（割り当ての正本）に、
-// 正式採用仕様（~/workspace/card-game-design/simple-full-adoption-spec.md 第2項）の
+// 仕様：simple-effects-redesign-spec.md（割り当ての正本）に、
+// 正式採用仕様（simple-full-adoption-spec.md 第2項）の
 // 変更を反映した確定版：
 //   - 交換は「中ドロー型」（2枚引いて、その後1枚捨てる）に再定義（12種→10種）
 //   - 回収は6種に拡大（サンタ・ツリーを交換から移す。「毎年戻ってくる」）
 //   - 探索は上5枚を維持
 // GPT相談2 第1位「カード効果の再設計」に基づき、デッキ1の全61種を6系統
 // （増加／探索／交換／回収／防御／妨害）に再編したもの。
-// 2026-12-24 の製品化で、デッキ1・シンプル版に限り製品用 createMatch からも
-// config.simpleFx='redesign' として指定できる正式ルールになった（他デッキ・
-// 上級版での指定は引き続きエラー。ui-rebuild-design.md §6-10）。
+// 2026-12-24 の製品化で、シンプル版・全デッキ共通の正式ルールになった：
+// 製品用 createMatch から config.simpleFx='redesign' として指定できる
+// （上級版での指定は引き続きエラー。ui-rebuild-design.md §6-10）。
 // createMatchForTest 経由の指定も従来どおり可能。
 (function (root) {
   'use strict';

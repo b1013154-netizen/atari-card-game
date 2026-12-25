@@ -1,10 +1,10 @@
 // デッキ5「サクッと上がり」シンプル版カード効果の再設計テーブル（展開版）。
-// 仕様：~/workspace/card-game-design/all-decks-redesign-spec.md（割り当ての正本）。
+// 仕様：all-decks-redesign-spec.md（割り当ての正本）。
 // 正式採用仕様（simple-full-adoption-spec.md 第7項）の展開手順により、デッキ1の
 // 確定テーブルと同じ6系統・同じ効果値で全43種（全て2枚役のペア）を再編した。
 // 同名カードは原則として出現デッキ間で系統を一致させている。
-// 現時点ではテスト専用分岐（createMatchForTest + config.simpleFx='redesign'）でのみ
-// 読み込まれる。製品用 createMatch の制限は変えていない。
+// 2026-12-24 の全デッキ製品化で、シンプル版の正式ルールとして製品用
+// createMatch からも読み込まれる（createMatchForTest 経由の指定も可能）。
 (function (root) {
   'use strict';
 

@@ -1,5 +1,8 @@
 // カードイラスト定義：カード名 → 画像パス（web/ からの相対）
 // 生成：SeaArt (WAI-illustrious-SDXL, ⚡0) で個別生成し、目視確認済みのものだけ登録する。
+// 画像実体（web/art/deck*/ と card-back.webp）は長辺512pxのサムネイル版。
+// 表示は最大でも約120px幅のため、原本（1024〜1600px）はリポジトリ直下の
+// art-originals/ に保全し、サイトには載せない（2026-12-25 サムネイル化）。
 window.AgariCardArt = {
   // デッキ1「いつもの毎日」（16種）
   "ご飯": "art/deck1/gohan.webp",

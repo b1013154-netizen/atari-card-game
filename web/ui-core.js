@@ -24,14 +24,8 @@
   // ===== セッション =====
   // opts: { mode:'simple'|'advanced', deckId, length:'quick'|'short'|'standard',
   //         choiceDraw:bool, cpuLevel:'weak'|'normal'|'strong', seed,
-  //         proto:{ simpleFx:'redesign', market:bool, explore:bool },
   //         mainline:bool }
   // 戻り値の session.state がエンジンのゲーム状態そのもの。
-  // proto は試作比較ビルド（web/compare.html）専用の指定。通常導線
-  // （index.html）からは決して渡されず、その場合は従来どおり製品用
-  // createMatch だけを使う。proto がある場合のみ、試作設定を
-  // createMatchForTest 経由でエンジンへ渡す（製品用 createMatch の
-  // 「試作設定は指定できない」という制限自体は緩めない）。
   // mainline は本線（index.html）の通常導線が渡す指定（ui-rebuild-design
   // §6-10）。全部入りは全デッキへ製品化済みのため（all-decks-redesign
   // -spec.md）、シンプル版では全デッキで3設定（効果再設計・公開市場・
@@ -47,24 +41,17 @@
       seed: opts.seed == null ? 1 : opts.seed
     };
     var state;
-    if (opts.proto) {
-      if (opts.proto.simpleFx) matchOpts.simpleFx = opts.proto.simpleFx;
-      if (opts.proto.market) matchOpts.market = true;
-      if (opts.proto.explore) matchOpts.explore = true;
-      state = G.createMatchForTest(matchOpts);
-    } else {
-      if (opts.mainline) {
-        if (matchOpts.mode === 'simple') {
-          matchOpts.simpleFx = 'redesign';
-          matchOpts.market = true;
-          matchOpts.explore = true;
-        } else {
-          matchOpts.market = true;
-          matchOpts.explore = true;
-        }
+    if (opts.mainline) {
+      if (matchOpts.mode === 'simple') {
+        matchOpts.simpleFx = 'redesign';
+        matchOpts.market = true;
+        matchOpts.explore = true;
+      } else {
+        matchOpts.market = true;
+        matchOpts.explore = true;
       }
-      state = G.createMatch(matchOpts);
     }
+    state = G.createMatch(matchOpts);
     // levels[0] は「CPUターン中にプレイヤー側へ来た質問への自動応答」の
     // 判断レベルとして使う（'normal' 固定）。levels[1] が CPU の強さ。
     var levels = ['normal', opts.cpuLevel || 'normal'];

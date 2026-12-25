@@ -1,7 +1,7 @@
 // 全部入り（効果再設計＋公開市場＋汎用探索）の製品化の回帰テスト。
-// 仕様：~/workspace/card-game-design/simple-full-adoption-spec.md、
-//       ~/workspace/card-game-design/all-decks-redesign-spec.md（全デッキ展開）、
-//       ~/workspace/card-game-design/ui-rebuild-design.md §6-10。
+// 仕様：simple-full-adoption-spec.md、
+//       all-decks-redesign-spec.md（全デッキ展開）、
+//       ui-rebuild-design.md §6-10。
 // 実行：node test/full-adoption.test.js
 // 検証内容：
 // - 製品用 createMatch の受け付け範囲

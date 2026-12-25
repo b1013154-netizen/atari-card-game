@@ -1,1 +1,9 @@
-{"description":"Original pattern-matching card game (Web app, vs CPU). Rule engine in plain JavaScript, no external dependencies.","name":"agari-card-game","private":true,"scripts":{"test":"node test/run-tests.js && node test/run-tests-m11.js && node test/run-tests-m12.js && node test/run-tests-m13.js && node test/run-tests-m14.js && node test/run-tests-m15.js && node test/run-tests-m16.js && node test/deck-data.test.js && node test/ui-integration.test.js && node test/ui-hfixes.test.js && node test/ui-dom-hfixes.test.js && node test/hand-limit.test.js && node test/ui-redesign3.test.js && node test/ui-p1.test.js && node test/full-adoption.test.js && node test/ui-fx-order.test.js && node test/ui-pause-menu.test.js && node test/ui-all-decks-fix.test.js && node test/ui-freeze-fix.test.js && node test/ui-freeze-fix-dom.test.js && node test/ui-turn-signal.test.js"},"version":"0.1.0"}
+{
+  "description": "Original pattern-matching card game (Web app, vs CPU). Rule engine in plain JavaScript, no external dependencies.",
+  "name": "agari-card-game",
+  "private": true,
+  "scripts": {
+    "test": "node test/run-tests.js && node test/run-tests-m11.js && node test/run-tests-m12.js && node test/run-tests-m13.js && node test/run-tests-m14.js && node test/run-tests-m15.js && node test/run-tests-m16.js && node test/deck-data.test.js && node test/ui-integration.test.js && node test/ui-hfixes.test.js && node test/ui-dom-hfixes.test.js && node test/hand-limit.test.js && node test/ui-redesign3.test.js && node test/ui-p1.test.js && node test/full-adoption.test.js && node test/ui-fx-order.test.js && node test/ui-pause-menu.test.js && node test/ui-all-decks-fix.test.js && node test/ui-freeze-fix.test.js && node test/ui-freeze-fix-dom.test.js && node test/ui-turn-signal.test.js && node test/ui-feedback3.test.js && node test/ui-settings-corrupt.test.js && node test/ui-phase0-a.test.js && node test/ui-overflow-fix.test.js"
+  },
+  "version": "0.1.0"
+}

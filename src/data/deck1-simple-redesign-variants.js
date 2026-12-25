@@ -1,5 +1,5 @@
 // デッキ1 シンプル版効果再設計の「変種テーブル」（試作バリアント専用）。
-// 仕様：~/workspace/card-game-design/simple-full-adoption-spec.md
+// 仕様：simple-full-adoption-spec.md
 // 正式採用仕様の設計判断（探索の枚数／交換・回収の見直し）を裏づける測定のため、
 // 設計検証時点の試作テーブルから差分だけを変えた表を生成する。
 // 注意：正本テーブル（deck1-simple-redesign.js）は 2026-12-24 の製品化で

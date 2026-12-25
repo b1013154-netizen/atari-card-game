@@ -9,12 +9,26 @@
 'use strict';
 
 var JSDOM = null;
-['jsdom', '/home/hatch/workspace/qa-scratch/node_modules/jsdom'].forEach(function (p) {
+// jsdom の解決候補：通常の node_modules → 環境変数 AGARI_JSDOM_PATH →
+// リポジトリ相対（<workspace>/qa-scratch/node_modules/jsdom）。
+// 公開リポジトリに内部の絶対パスを残さないため、相対解決に寄せている。
+var JSDOM_CANDIDATES = ['jsdom'];
+if (process.env.AGARI_JSDOM_PATH) JSDOM_CANDIDATES.push(process.env.AGARI_JSDOM_PATH);
+JSDOM_CANDIDATES.push(require('path').join(__dirname, '..', '..', 'qa-scratch', 'node_modules', 'jsdom'));
+JSDOM_CANDIDATES.forEach(function (p) {
   if (JSDOM) return;
   try { JSDOM = require(p).JSDOM; } catch (e) { /* 次の候補へ */ }
 });
 if (!JSDOM) {
-  console.log('jsdom が見つからないため DOM 回帰テストをスキップします');
+  // スキップを無言で素通りさせない。npm test が exit 0 でも、この
+  // ファイルの検証は一切実行されていないことを目立つ形で警告する。
+  console.error('');
+  console.error('============================================================');
+  console.error('【警告】jsdom が見つからないため DOM 回帰テストをスキップしました');
+  console.error('  ファイル: ' + __filename);
+  console.error('  このファイルの検証は一切実行されていません。jsdom のある');
+  console.error('  環境か、AGARI_JSDOM_PATH の指定で再実行してください。');
+  console.error('============================================================');
   process.exit(0);
 }
 
